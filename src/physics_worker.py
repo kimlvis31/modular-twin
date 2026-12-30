@@ -91,6 +91,14 @@ class Isaac(Motion):
         self.app.close()
 
 
+def worker_signature():
+    from pathlib import Path
+    base = Path(__file__).resolve().parent
+    return digest([(name,(base/name).read_text(encoding="utf8")) for name in
+                   ("physics_worker.py","twin_wire.py","warehouse/stage.py","warehouse/routes.py",
+                    "warehouse/camera.py","warehouse/sources.py","warehouse/motion.py","warehouse/geometry.py")])
+
+
 def factory(engine):
     def create(data):
         check(data["engine"] == engine and data["engine_version"] == VERSIONS[engine], "Engine")
@@ -101,6 +109,7 @@ def factory(engine):
             version = (Path(os.environ["ISAAC_PATH"]) / "VERSION").read_text().strip()
             check(version.split("-")[0] == VERSIONS[engine], "Isaac version")
         if data["config"].get("scene_id") == "a03":
+            check(data["config"].get("worker_signature")==worker_signature(),"Worker code mismatch")
             from warehouse.stage import Replay
             return Replay(data)
         check(data["scene_sha256"] == SCENE_HASH and data["config"] == {"scene_id": "crossing"}, "Scene")
@@ -119,6 +128,7 @@ def main():
     p.add_argument("--cert")
     p.add_argument("--key")
     p.add_argument("--client-name")
+    p.add_argument("--sessions",type=int,default=1)
     args = p.parse_args()
     sys.argv[:] = [sys.argv[0]]
     if args.connect:
@@ -134,12 +144,18 @@ def main():
         ctx.verify_mode = ssl.CERT_REQUIRED
         ctx.load_cert_chain(args.cert, args.key)
         with socket.create_server((args.listen, args.port)) as listener:
-            peer, _ = listener.accept()
-            with peer:
-                peer.settimeout(300)
-                with ctx.wrap_socket(peer, server_side=True) as sock:
-                    check(("DNS", args.client_name) in sock.getpeercert()["subjectAltName"], "Client identity")
-                    serve(sock, factory(args.engine))
+            check(args.sessions>=1,"Expected positive session count")
+            print("Worker listening",listener.getsockname()[1],flush=True)
+            for _ in range(args.sessions):
+                peer, _ = listener.accept()
+                with peer:
+                    peer.settimeout(300)
+                    try:
+                        with ctx.wrap_socket(peer, server_side=True) as sock:
+                            check(("DNS", args.client_name) in sock.getpeercert()["subjectAltName"], "Client identity")
+                            serve(sock, factory(args.engine))
+                    except (ConnectionError,TimeoutError,ssl.SSLError) as exc:
+                        print("Session interrupted:",type(exc).__name__,file=sys.stderr)
 
 
 if __name__ == "__main__":

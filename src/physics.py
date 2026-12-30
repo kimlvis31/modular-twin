@@ -10,7 +10,7 @@ import ssl
 import subprocess
 import sys
 
-from physics_worker import SCENE, SCENE_HASH, VERSIONS
+from physics_worker import SCENE, SCENE_HASH, VERSIONS, worker_signature
 from twin_wire import Client, boundary, check, read_exact, digest
 
 
@@ -65,13 +65,23 @@ class Physics:
         ready = self.rpc.call("open", payload=dict(
             manifest_id=manifest, scene_sha256=scene_hash, engine=engine, engine_version=VERSIONS[engine],
             physics_hz=self.hz, ticks_per_window=self.n, frame=cfg["frame"], seed=cfg["seed"],
-            config=cfg["profile"] if scene else {"scene_id": cfg["profile"]["scene_id"]}))
+            config=dict(cfg["profile"],worker_signature=worker_signature()) if scene else {"scene_id": cfg["profile"]["scene_id"]}))
         self.base = ready["base_tick"]
         check(ready["manifest_id"] == manifest and type(self.base) is int and self.base >= 0, "Handshake")
-        self.capture = cfg["profile"].get("capture")
-        self.jpeg = None
-        sock.settimeout(120 if self.capture else 15)
+        sock.settimeout(120 if cfg["profile"].get("render_only") else 15)
         self.last = None
+
+    def heartbeat(self, expected):
+        import time
+        t = time.perf_counter()
+        state = self.rpc.call("ping")
+        check(state==dict(next=expected,pending=False),"Worker out of sync")
+        return (time.perf_counter()-t)*1000
+
+    def render(self, frame):
+        result = self.rpc.call("render",payload={k:frame[k] for k in ("k","poses","cargo")})
+        check(result["tick"]==frame["k"]*self.n and result["jpeg"].startswith("/9j/"),"Camera response")
+        return result["jpeg"]
 
     def on_boundary(self, context):
         self.interval = tuple(context[k] for k in ("step_id", "t0_ns", "t1_ns"))
@@ -89,13 +99,7 @@ class Physics:
         if self.last is not None:
             check(self.last == rows[:len(self.names)], "Inconsistent endpoint")
         self.last = rows[-len(self.names):]
-        self.jpeg = None
-        if self.capture:
-            k = self.interval[0]
-            if k % self.capture["stride"] == 0 or k == self.capture["last"]:
-                check(result.get("camera_tick") == start, "Missing or mistimed camera frame")
-                self.jpeg = result.get("jpeg")
-                check(isinstance(self.jpeg, str) and self.jpeg.startswith("/9j/"), "Invalid camera JPEG")
+
         return {"poses": rows}
 
     def commit(self):

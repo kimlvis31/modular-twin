@@ -1,47 +1,13 @@
 """Shared medium with pair-local plug-ins, explicit delivery and evaluator-only truth."""
 from collections import Counter, defaultdict
-from copy import deepcopy
 import itertools
 import math
-from types import MappingProxyType
-
-from module_registry import discover
-from twin_wire import check, digest, encode
-from uwb_profile import antenna, SCHEMAS, STATE, RISK, REQUEST, OBS, RESOURCE
-from physics_worker import MOUNTS
-
-SIGNATURES = {
-    "estimate": ({"observations":OBS},{"states":STATE}),
-    "risk": ({"states":STATE},{"risks":RISK}),
-    "policy": ({"states":STATE,"risks":RISK,"resources":RESOURCE},{"requests":REQUEST}),
-}
-
-
-def resolve(selection):
-    registry = discover()
-    check(selection.keys() == SIGNATURES.keys(), "Expected estimate, risk and policy")
-    specs = {}
-    for role, name in selection.items():
-        check(name in registry, "Unknown module "+name)
-        m = registry[name].metadata
-        check((m["inputs"],m["outputs"]) == SIGNATURES[role], f"Wrong ports for {role}")
-        specs[role] = registry[name]
-    return specs
-
-
-def blocked(a, b, bounds):
-    """Slab intersection with an axis-aligned box, positions in metres."""
-    lo, hi = 0., 1.
-    for p,q,L,H in zip(a,b,bounds[:3],bounds[3:],strict=True):
-        if abs(q-p) < 1e-12:
-            if not L <= p <= H:
-                return False
-            continue
-        s,t = sorted(((L-p)/(q-p),(H-p)/(q-p)))
-        lo,hi = max(lo,s), min(hi,t)
-        if lo > hi:
-            return False
-    return True
+from twin_wire import check, digest
+from warehouse import metrics, packets
+from warehouse.graph import Pipeline, resolve
+from uwb_profile import SCHEMAS, OBS
+from warehouse.propagation import blocked, captured, link
+from warehouse.mac import Ledger
 
 
 def energy(volts, current_ma, ns):
@@ -63,168 +29,241 @@ class Pair:
         self.names = names
         self.inbox = []
         self.observation = None
-        self.modules = {}
-        for role,spec in specs.items():
-            obj = spec.load()
-            self.modules[role] = obj
-            if hasattr(obj, "close"):
-                stack.callback(obj.close)
-            if hasattr(obj, "start"):
-                obj.start(dict(radios=list(names),bodies=list(names),threshold_m=cfg["threshold_m"],
-                               policy=policy), int(digest([names,role,seed])[:8],16))
+        self.pipeline = Pipeline(names,specs,policy,cfg,seed,stack)
 
     def decide(self, context, free):
         now = context["t0_ns"]
         due = [r for r in self.inbox if r["available_ns"] <= now]
         self.inbox = [r for r in self.inbox if r["available_ns"] > now]
         due.sort(key=lambda r:(r["available_ns"],r["obs_id"]))
-        if due:
+        if due and (not self.observation or due[-1]["measured_ns"]>=self.observation["measured_ns"]):
             self.observation = due[-1]
-        ports = dict(observations=due, resources=dict(as_of_ns=now, remaining_slots=free))
-        for role,obj in self.modules.items():
-            ins,outs = SIGNATURES[role]
-            if hasattr(obj,"on_boundary"):
-                obj.on_boundary(MappingProxyType(dict(context,instance_id=role+"_"+"_".join(self.names))))
-            out = obj.step(MappingProxyType(deepcopy({p:ports[p] for p in ins})))
-            check(isinstance(out,dict) and out.keys()==outs.keys(), "Adapter output")
-            encode(out)
-            for name,schema in outs.items():
-                SCHEMAS[schema][1](out[name])
-            ports.update(out)
-        for request in ports["requests"]:
-            check(request["pair"] == list(self.names) and request["issued_ns"] == now and
-                  request["earliest_ns"] >= context["t1_ns"], "Request timing or pair")
-        return ports
+        self.age_ns = now-self.observation["measured_ns"] if self.observation else None
+        self.stale = self.age_ns is not None and self.age_ns>self.pipeline.timing["valid_ns"]
+        return self.pipeline.run(context,due,free)
 
 
 class Network:
     def __init__(self, cfg, specs, policy, seed, scene, stack, measure, channel):
         self.cfg, self.measure, self.channel = cfg, measure, channel
         self.seed, self.policy = seed, policy
-        self.mounts = {"front":[.62,0,1.40],"tag":[.168,0,.41]} if "asset_hashes" in scene else MOUNTS
-        trucks = [key for key in scene["tracks"] if key.startswith("forklift")]
-        people = [key for key in scene["tracks"] if key.startswith("worker")]
+        trucks = sorted(key for key in scene["tracks"] if key.startswith("forklift"))
+        people = sorted(key for key in scene["tracks"] if key.startswith("worker"))
         self.pairs = {p:Pair(p,specs,policy,cfg,seed,stack) for p in itertools.product(trucks,people)}
-        self.book = [(p,"bootstrap",0,0,15_000_000) for p in self.pairs]
+        self.book = [(p,"bootstrap",0,0,15_000_000,1) for p in self.pairs]
         self.stats = Counter()
-        self.tags = Counter({n:0. for n in scene["tracks"]})
-        self.seen = set()
+        self.tags = Counter({n:0. for n in sorted(scene["tracks"])})
+        self.seen = {}
+        self.history = None
+        self.grid = {}
+        self.last = {}
+        self.wait = {}
+        self.elapsed = 0
+        self.budget = cfg.get("attempt_budget",cfg["slots"]*min(len(trucks),len(people)))
 
-    def step(self, ctx, rows, cargo):
-        k, now, end = ctx["step_id"], ctx["t0_ns"], ctx["t1_ns"]
-        cfg, e = self.cfg, self.cfg["energy"]
-        ns = end-now
+    def remember(self,names,qid,deadline):
+        key = names,qid
+        check(key not in self.seen and not (self.history and self.history(*key)),"Duplicate request ID")
+        self.seen[key] = deadline
+
+    def rank(self,entry):
+        pair,qid,retry,deadline,priority = entry
+        key = "/".join(pair)
+        return -priority-self.wait.get(key,0),self.last.get(key,-1),deadline,retry,pair,qid
+
+    def step(self,ctx,world):
+        k,now,end = ctx["step_id"],ctx["t0_ns"],ctx["t1_ns"]
+        self.elapsed = end
+        self.seen = {key:t for key,t in self.seen.items() if t>now}
+        cfg,e = self.cfg,self.cfg["energy"]
         counts = self.stats
-        for name in self.tags:
-            self.tags[name] += energy(e["volts"], e["idle_ma"], ns)
-        attempts, decisions = [], []
-        pending, self.book = self.book, []
+        mac = cfg.get("mac")
+        waveform = "radio_profile" in cfg
+        ledger = Ledger(cfg,self.tags,now,end) if mac else None
+        if not ledger:
+            for name in self.tags:
+                self.tags[name] += energy(e["volts"],e["idle_ma"],end-now)
+        attempts,decisions = [],[]
+        pending,self.book = self.book,[]
+        truth = world.at(now)[0]
         for names,pair in self.pairs.items():
-            out = pair.decide(ctx,cfg["slots"])
+            out = pair.decide(ctx,min(cfg["slots"],self.budget))
             counts["delivered"] += len(out["observations"])
             risk = out["risks"][0]["level"] if out["risks"] else "unknown"
             for req in out["requests"]:
                 qid = req["request_id"]
-                check((names,qid) not in self.seen, "Duplicate request ID")
-                self.seen.add((names,qid))
-                self.book.append((names,qid,0,req["earliest_ns"],req["deadline_ns"]))
+                self.remember(names,qid,req["deadline_ns"])
+                self.book.append((names,qid,0,req["earliest_ns"],req["deadline_ns"],req["priority"]))
             obs = pair.observation
-            decisions.append(dict(pair=names,risk=risk,range_m=obs["range_m"] if obs else None,
-                                  received=[o["obs_id"] for o in out["observations"]],
-                                  states=out["states"],risks=out["risks"],requests=out["requests"]))
-        # The first two slots start at 1 and 2 ms. A retry is a new attempt within the same deadline.
-        current = {r["body_id"]:r for r in rows if r["time_ns"]==now}
-        points = {name:antenna(row, self.mounts["front" if name.startswith("forklift") else "tag"])
-                  for name,row in current.items()}
-        screens = {f"screen{i}":box for i,box in enumerate(cfg["screens"])}
-        for key,(state,x,y) in cargo.items():
-            if state in ("stored","waiting"):
-                screens["pallet"+key] = [x-.45,y-.4,0,x+.45,y+.4,1.2]
-        for name,row in current.items():
-            x,y,_ = row["p_m"]
-            screens[name] = [x-.45,y-.45,0,x+.45,y+.45,1.7]
+            d = dict(pair=names,risk=risk,age_ns=pair.age_ns,stale=pair.stale,
+                     range_m=obs["range_m"] if obs and not pair.stale else None,
+                     received=[o["obs_id"] for o in out["observations"]],
+                     states=out["states"],risks=out["risks"],requests=out["requests"])
+            decisions.append(d)
+            metrics.evaluate(self.grid,names,now,end,d,math.dist(*(truth[n] for n in names)),cfg["threshold_m"])
+
         slots = defaultdict(list)
-        for names,qid,retry,earliest,deadline in pending:
-            slot = int(rand(self.seed,names,k,"slot",retry)*cfg["slots"])
-            if earliest >= end:
-                self.book.append((names,qid,retry,earliest,deadline))
-                continue
-            slot = max(slot, math.ceil((earliest-now)/1e6)-1)
-            if slot >= cfg["slots"]:
-                self.book.append((names,qid,retry,earliest,deadline))
+        busy = Counter()
+        for names,qid,retry,earliest,deadline,priority in pending:
+            slot = 0 if mac else int(rand(self.seed,names,k,"slot",retry)*cfg["slots"])
+            slot = max(slot,math.ceil((earliest-now)/1e6)-1)
+            if deadline<=now:
+                counts["expired"] += 1
+            elif slot>=cfg["slots"]:
+                self.book.append((names,qid,retry,earliest,deadline,priority))
             else:
-                slots[slot].append((names,qid,retry,deadline))
+                slots[slot].append((names,qid,retry,deadline,priority))
+        denied = set()
         for slot in range(cfg["slots"]):
-            group = slots[slot]
-            start = now + (slot+1)*1_000_000
-            used = set()
-            active = []
-            for names,qid,retry,deadline in group:
+            start = now+(slot+1)*1_000_000
+            used,active = set(),[]
+            for entry in sorted(slots[slot],key=self.rank):
+                names,qid,retry,deadline,priority = entry
                 if start>=deadline:
                     counts["expired"] += 1
-                elif used.intersection(names):
+                elif len(attempts)+len(active)>=self.budget:
+                    denied.add("/".join(names))
+                    counts["budget_denied"] += 1
+                    counts["rejected"] += 1
+                elif used.intersection(names) or max(busy[n] for n in names)>start:
                     counts["busy"] += 1
-                    if slot+1 < cfg["slots"]:
-                        slots[slot+1].append((names,qid,retry,deadline))
+                    if slot+1<cfg["slots"]:
+                        slots[slot+1].append(entry)
                     else:
+                        denied.add("/".join(names))
                         counts["rejected"] += 1
                 else:
-                    active.append(dict(pair=names,slot=slot,request_id=qid,retry=retry,deadline=deadline))
+                    active.append(dict(pair=names,slot=slot,request_id=qid,retry=retry,deadline=deadline,
+                                       priority=priority,at_ns=start,id=f"{names[0]}-{names[1]}-{k}-{slot}"))
                     used.update(names)
-            for item,collision in zip(active,occupied(active)):
-                names = item["pair"]
-                a,b = names
-                key = f"{a}-{b}-{k}-{slot}"
-                d = math.dist(points[a],points[b])
-                hidden = [tag for tag,box in screens.items()
-                          if tag not in names and blocked(points[a],points[b],box)]
-                channel = ("nlos" if hidden else "los") if self.channel=="auto" else self.channel
-                loss = cfg["occluded_loss"] if hidden else cfg["loss"]
-                failed = collision or rand(self.seed,names,k,slot,"loss") < loss
-                status = "collision" if collision else "lost" if failed else "ok"
-                frame = e["frame_us"]*1000
-                measured = None
+                    self.last["/".join(names)] = start
+            if not active:
+                continue
+            if waveform:
+                packets.transmit(self,world,active,start)
+            else:
+                self.simple(world,active,start)
+            offered = []
+            for item in active:
+                names,key = item["pair"],item["id"]
+                failed = item["status"]!="ok"
                 if not failed:
-                    seed = int(rand(self.seed,names,k,slot,"channel")*2**32)
-                    measured,delay,samples,air,tof = self.measure(points[a],points[b],seed,channel)
-                    frame = air//3 if air else frame
-                    if start+delay > min(start+1_000_000,item["deadline"]):
-                        status = "overrun"
+                    done = item["completed_ns"]
+                    if done>min(start+1_000_000,item["deadline"]):
+                        item.update(status="overrun",failure="deadline")
                     else:
+                        measured = item["reading_m"]
                         report = dict(obs_id="o"+key,exchange_id=key,pair=list(names),status="ok",
-                                      measured_ns=start,completed_ns=start+delay,
-                                      available_ns=start+delay+cfg["delay_ms"]*1_000_000,range_m=measured)
+                                      measured_ns=start,completed_ns=done,
+                                      available_ns=done+cfg["delay_ms"]*1_000_000,range_m=measured)
                         SCHEMAS[OBS][1]([report])
                         self.pairs[names].inbox.append(report)
                         item["report"] = report
-                        counts["abs_error"] += abs(measured-d)
-                        counts["sq_error"] += (measured-d)**2
-                if status!="ok" and item["retry"] < cfg["retries"] and slot+1 < cfg["slots"]:
-                    slots[slot+1].append((names,item["request_id"],item["retry"]+1,item["deadline"]))
-                counts[status] += 1
+                        err = measured-item["distance_m"]
+                        counts["abs_error"] += abs(err)
+                        counts["sq_error"] += err**2
+                if item["status"]!="ok":
+                    item["reading_m"] = None
+                    if item["retry"]<cfg["retries"] and slot+1<cfg["slots"]:
+                        slots[slot+1].append((names,item["request_id"],item["retry"]+1,
+                                              item["deadline"],item["priority"]))
+                if "failure" in item:
+                    counts["failure_"+item["failure"]] += 1
+                counts[item["status"]] += 1
                 counts["attempts"] += 1
-                counts["blocked"] += bool(hidden)
+                counts["blocked"] += bool(item["obstacles"])
                 counts["retries"] += int(item["retry"]>0)
-                # Failed polls only consume one frame. Count offered frame-time separately from occupancy.
-                frames = 1 if failed else 3
+                frames = len(item["legs"]) if waveform else 1 if failed else 3
+                frame = packets.AIR if waveform else item["frame_ns"]
+                item["airtime_ns"] = frame*frames
                 counts["offered_ns"] += frame*frames
-                for tag,tx in ((a,1 if failed else 2),(b,0 if failed else 1)):
-                    ma = tx*e["tx_ma"]+(frames-tx)*e["rx_ma"]-frames*e["idle_ma"]
-                    self.tags[tag] += energy(e["volts"],ma,frame)
-                item.update(id=key,status=status,at_ns=start,channel=channel,obstacles=hidden,
-                            distance_m=d, reading_m=measured,airtime_ns=frame*frames)
+                if waveform:
+                    offered.extend((l["tx_ns"],l["tx_ns"]+frame) for l in item["legs"])
+                    until = ledger.packets(names,item["legs"],failed)
+                    for tag in names:
+                        busy[tag] = until
+                elif ledger:
+                    ledger.exchange(names,start,frame,failed,item.get("completed_ns",start)-start)
+                else:
+                    for i,tag in enumerate(names):
+                        tx = (frames+1-i)//2
+                        ma = tx*e["tx_ma"]+(frames-tx)*e["rx_ma"]-frames*e["idle_ma"]
+                        self.tags[tag] += energy(e["volts"],ma,frame)
                 attempts.append(item)
-            if active:
+            if waveform:
+                last = start
+                for a,b in sorted(offered):
+                    counts["occupied_ns"] += max(0,b-max(a,last))
+                    last = max(last,b)
+            else:
                 counts["occupied_ns"] += max(item["airtime_ns"] for item in active)
-        return dict(decisions=decisions, attempts=attempts)
+        for key in denied:
+            self.wait[key] = self.wait.get(key,0)+1
+        for item in attempts:
+            self.wait.pop("/".join(item["pair"]),None)
+        result = dict(decisions=decisions,attempts=attempts)
+        if ledger:
+            result["devices"] = ledger.finish(self.tags)
+        return result
+
+    def simple(self,world,active,start):
+        """Geometry and legacy single-estimate profiles."""
+        cfg = self.cfg
+        mac = cfg.get("mac")
+        points,boxes = world.at(start)
+        scene_ns = world.start_s*10**9+start
+        channels = {}
+        def sample(pair):
+            a,b = pair
+            obstacles = {name:box for name,box in boxes.items() if name not in pair}
+            return link(points[a],points[b],obstacles,cfg.get("propagation"),self.seed,sorted(pair),scene_ns)
+        for item in active:
+            pair = item["pair"]
+            channels[pair] = sample(pair)
+        losses = {pair:ch.get("loss_db",0.) for pair,(_,ch) in channels.items()}
+        if mac:
+            for item in active:
+                for other in active:
+                    if item is not other:
+                        cross = other["pair"][0],item["pair"][1]
+                        losses[cross] = sample(cross)[1].get("loss_db",0.)
+        for item,collision in zip(active,occupied(active)):
+            pair = item["pair"]
+            a,b = pair
+            hidden,paths = channels[pair]
+            channel = ("nlos" if hidden else "los") if self.channel=="auto" else self.channel
+            weak = False
+            if mac:
+                sinr = captured(item,active,points,mac,losses)
+                alone = captured(item,[item],points,mac,losses)
+                item.update(sinr_db=sinr,snr_db=alone)
+                weak = alone<mac["min_sinr_db"]
+                collision = not weak and sinr<mac["min_sinr_db"]
+                self.stats["below_threshold"] += int(weak)
+            loss = cfg["occluded_loss"] if hidden else cfg["loss"]
+            failed = collision or weak or rand(self.seed,pair,scene_ns,"loss")<loss
+            item.update(status="collision" if collision else "lost" if failed else "ok",
+                        propagation=paths,channel=channel,obstacles=hidden,distance_m=math.dist(points[a],points[b]),
+                        frame_ns=cfg["energy"]["frame_us"]*1000)
+            if failed:
+                item["failure"] = "below_threshold" if weak else "interference" if collision else "dropout"
+            else:
+                seed = packets.stream(self.seed,pair,scene_ns,"channel")
+                measured,delay,_,air,_ = self.measure(points[a],points[b],seed,channel)
+                item.update(reading_m=measured,completed_ns=start+delay)
+                if air:
+                    item["frame_ns"] = air//3
 
     def summary(self):
         s = self.stats
-        return dict(**{key:s[key] for key in ("attempts","ok","collision","lost","overrun","blocked",
-                                             "retries","busy","expired","rejected","delivered",
+        return dict(**{key:s[key] for key in ("attempts","ok","collision","lost","overrun","blocked","below_threshold",
+                                             "retries","budget_denied","busy","expired","rejected","delivered",
                                              "occupied_ns","offered_ns")},
+                    failure_reasons={k[8:]:v for k,v in s.items() if k.startswith("failure_")},
+                    attempt_budget=self.budget,
                     pending_reports=sum(len(p.inbox) for p in self.pairs.values()),
                     pending_requests=len(self.book),
                     mae_m=s["abs_error"]/s["ok"] if s["ok"] else None,
                     rmse_m=math.sqrt(s["sq_error"]/s["ok"]) if s["ok"] else None,
+                    evaluation=metrics.summary(self.grid,s,sum(self.tags.values()),self.elapsed),
                     energy_mj=dict(self.tags))

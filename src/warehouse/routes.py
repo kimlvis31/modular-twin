@@ -103,11 +103,15 @@ def plan(root, fleet=1, jobs="first", people=1, assets="procedural"):
                 duration_s=max(free), reserved_cells=len(reserved))
     check(assets in ("procedural","library"),"Unknown asset source")
     if assets=="library":
-        base = PROJECT/"assets/warehouse"
-        names = ["A03.usda"]+["library/"+name+".usda" for name in
-                ("Forklift","Worker","Pallet","Freight","Inbound","Outbound")]
-        desc["asset_hashes"] = {name:fingerprint(base/name) for name in names}
+        desc["asset_hashes"] = library_hashes()
     return desc
+
+
+def library_hashes():
+    base = PROJECT/"assets/warehouse"
+    names = ["A03.usda"]+["library/"+name+".usda" for name in
+            ("Forklift","Worker","Pallet","Freight","Inbound","Outbound")]
+    return {name:fingerprint(base/name) for name in names}
 
 
 class Timeline:
@@ -117,6 +121,11 @@ class Timeline:
 
     def at(self, name, t):
         pts = self.scene["tracks"][name]
+        if "motion" in self.scene:
+            from warehouse.motion import interpolate
+            xy,yaw = interpolate(pts,self.times[name],t,
+                                 self.scene["motion"]["blend_s"]*self.scene["scales"][name])
+            return [*xy,.75 if name.startswith("forklift") else .9],[math.cos(yaw/2),0.,0.,math.sin(yaw/2)]
         i = max(0, bisect_right(self.times[name], t)-1)
         t0,x,y = pts[i]
         t1,x1,y1 = pts[min(i+1,len(pts)-1)]

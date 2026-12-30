@@ -2,6 +2,7 @@
 
 from contextlib import contextmanager
 import math
+import json
 import os
 from pathlib import Path
 import sys
@@ -35,6 +36,22 @@ def ranging(backend, channel, receiver="peak"):
             if not all(math.isfinite(v) and v >= 0 for v in (distance, delay, samples, air, tof)):
                 raise ValueError("Invalid MATLAB output")
             return distance, int(delay), int(samples), int(air), tof
+        def exchange(a,b,seed,model,settings):
+            result = engine.mt_exchange(matlab.double([a]),matlab.double([b]),model,float(seed),
+                                        receiver,json.dumps(settings,allow_nan=False),nargout=1)
+            values = list(result[0])
+            if len(values)!=12 or not all(math.isfinite(v) and v>=0 for v in values):
+                raise ValueError("Invalid three-leg exchange")
+            return values
+        def packet(distance,model,settings):
+            raw = engine.mt_packet(float(distance),model,receiver,json.dumps(settings,allow_nan=False))
+            data = json.loads(raw)
+            if data["status"]=="ok" and not (0<=data["tof_ns"]<1e6):
+                raise ValueError("Invalid packet timestamp")
+            return data
+        measure.packet = packet
+        measure.runtime = dict(matlab=engine.version(),communications=engine.eval("getfield(ver('comm'),'Version')"))
+        measure.exchange = exchange
         yield measure
     finally:
         engine.quit()

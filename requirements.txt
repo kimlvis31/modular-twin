@@ -1,2 +1,6 @@
 # Native replay UI (Qt Widgets and image codecs only).
 PySide6-Essentials==6.12.1
+
+# Streaming warehouse journal exports.
+pyarrow==27.0.0
+imageio-ffmpeg==0.8.2

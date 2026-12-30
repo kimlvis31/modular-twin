@@ -1,4 +1,4 @@
-function result = mt_range(a, b, channel, seed, receiver)
+function result = mt_range(a, b, channel, seed, receiver, options)
 % One symmetric, quasi-static DS-TWR exchange. Times below are in ns.
 c = 299792458;
 d = norm(a - b);
@@ -15,23 +15,53 @@ if ~strcmp(channel, 'ideal')
         packet = lrwpanWaveformGenerator(mod((1:256)', 2), cfg);
     end
     rng(seed, "twister");
-    h = uwbChannel(Environment="Industrial", HasLOS=strcmp(channel,"los"), ...
-        Distance=d, SampleRate=fs, RandomStream="Global stream");
+    enhanced = nargin==6;
     % Apply geometric propagation separately from excess multipath.
     shift = round(tof * fs / 1e9);
-    rx = h([zeros(shift,1); packet; zeros(2048,1)]);
+    if enhanced && strcmp(options.mode,"ray")
+        group = 0;
+        rx = zeros(shift + numel(packet) + 2048,1);
+        rx(shift+(1:numel(packet))) = options.direct*packet;
+        for j=1:numel(options.paths)
+            ray = options.paths(j);
+            lagSamples = ray.length_m * fs / c;
+            offset = floor(lagSamples);
+            f = lagSamples-offset;
+            ix = offset+(1:numel(packet));
+            assert(ix(end)+1<=numel(rx),"Echo beyond response buffer");
+            rx(ix) = rx(ix) + (1-f)*ray.gain*packet;
+            rx(ix+1) = rx(ix+1) + f*ray.gain*packet;
+        end
+    else
+        h = uwbChannel(Environment="Industrial",HasLOS=strcmp(channel,"los"), ...
+            Distance=d, SampleRate=fs, RandomStream="Global stream");
+        rx = h([zeros(shift,1); packet; zeros(2048,1)]);
+        meta = info(h);
+        group = sum([meta.FrequencyFilterDelay,meta.ChannelFilterDelay]);
+    end
     assert(all(isfinite(rx)) && norm(rx)>0);
-    meta = info(h);
-    group = sum([meta.FrequencyFilterDelay, meta.ChannelFilterDelay]);
+    if enhanced
+        rng(options.noiseSeed,"twister");
+        sigma = sqrt(mean(abs(rx).^2) * 10^(-options.snr_db/10)/2);
+        rx = rx + sigma*(randn(size(rx))+1i*randn(size(rx)));
+    end
     [r, lag] = xcorr(rx, packet);
     amplitude = abs(r);
     [strongest, peak] = max(amplitude);
-    if strcmp(receiver, "early")
+    if strcmp(receiver,"early") || strcmp(receiver,"adaptive")
+        threshold = .2*strongest;
+        if enhanced
+            threshold = options.threshold*strongest;
+        end
+        if strcmp(receiver,"adaptive")
+            floorLevel = median(amplitude);
+            threshold = max(threshold,floorLevel+8*median(abs(amplitude-floorLevel)));
+        end
         % First significant local maximum, using only receiver-side data.
         candidates = find(lag >= group & lag <= lag(peak));
         candidates = candidates(candidates > 1 & candidates < numel(r));
         middle = amplitude(candidates);
-        hit = find(middle >= .2*strongest & middle > amplitude(candidates-1) ...
+        hit = find(middle >= threshold & middle > amplitude(candidates-1) ...
             & middle >= amplitude(candidates+1), 1);
         if ~isempty(hit)
             peak = candidates(hit);

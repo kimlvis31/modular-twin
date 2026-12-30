@@ -6,30 +6,34 @@ import math
 from twin_wire import check, digest, boundary
 from warehouse.routes import plan, Timeline
 from warehouse.sources import DEFAULT_DATA, PROJECT
-
-
-def blocks(grid):
-    for r, row in enumerate(grid):
-        c = 0
-        while c < len(row):
-            start, value = c, row[c]
-            while c < len(row) and row[c] == value:
-                c += 1
-            if value in (-1,0,-3,-4):
-                yield value, (start+c)*.55, (61.5-r)*1.1, (c-start)*1.1
+from warehouse.geometry import blocks, pallet
 
 
 class Replay:
     def __init__(self, cfg):
         c = cfg["config"]
         root = Path(os.environ.get("MT_DATASETS", DEFAULT_DATA))
-        self.scene = plan(root, c["fleet"], c["jobs"], c["people"], c.get("assets","procedural"))
+        if c.get("render_only"):
+            from warehouse.routes import library_hashes
+            self.scene = c["recorded_scene"]
+            check(all(k.isidentifier() for k in self.scene["tracks"]) and
+                  all(type(e["cargo"]) is int for e in self.scene["events"]),"Invalid replay prim name")
+            if "asset_hashes" in self.scene:
+                check(library_hashes()==self.scene["asset_hashes"],"Changed USD assets")
+        else:
+            from warehouse.motion import configure
+            self.scene = plan(root,c["fleet"],c["jobs"],c["people"],c.get("assets","procedural"))
+            configure(self.scene,c.get("motion"))
+            if "radio_scene" in c:
+                self.scene["radio_scene"] = c["radio_scene"]
         check(digest(self.scene) == cfg["scene_sha256"], "Warehouse data or plan mismatch")
         self.timeline = Timeline(self.scene)
         self.start, self.hz = c["start_s"], cfg["physics_hz"]
         self.base = self.tick = 0
         self.app = self.camera = None
-        self.capture = c.get("capture")
+        self.capture = c.get("render_only",False)
+        self.n = cfg["ticks_per_window"]
+        self.offset = self.tick = c.get("resume_step",0)*self.n
         if cfg["engine"] == "isaac":
             from isaacsim import SimulationApp
             self.app = SimulationApp({"headless": not c["view"], "multi_gpu": False})
@@ -83,6 +87,9 @@ class Replay:
                 h = 2.4 if code == -1 else .012
                 box(f"/World/Cell{i}",(x,y,h/2),(w,1.08,h),colors[code],code == -1)
 
+        for i,b in enumerate(self.scene.get("radio_scene",{}).get("screens",[])):
+            box(f"/World/Screen{i}",[(u+v)/2 for u,v in zip(b,b[3:])],
+                [v-u for u,v in zip(b,b[3:])],(.25,.43,.57))
         self.transforms = {}
         def group(name):
             path = "/World/"+name
@@ -119,11 +126,11 @@ class Replay:
         self.world.reset()
         self.base = int(self.world.current_time_step_index)
 
-    def sample(self):
+    def sample(self, recorded=None):
         now = self.start + self.tick/self.hz
         poses = {}
         for name in self.scene["tracks"]:
-            p,q = self.timeline.at(name,now)
+            p,q = recorded[0][name] if recorded else self.timeline.at(name,now)
             if self.app:
                 pos, rot = self.transforms[name]
                 pos.Set(tuple(p))
@@ -133,35 +140,34 @@ class Replay:
                 q = [math.cos(angle),0.,0.,math.sin(angle)]
             poses[name] = (p,q)
         if self.app:
-            cargo = self.timeline.cargo(now)
+            cargo = recorded[1] if recorded else self.timeline.cargo(now)
             for name,(pos,rot) in self.transforms.items():
                 if not name.startswith("cargo"):
                     continue
                 owner,x,y = cargo.get(name[5:], ("hidden",0,0))
-                z = -5. if owner in ("hidden","shipped") else .02
-                if owner in poses:
-                    p,q = poses[owner]
-                    x,y,z = p[0]+1.1*(1-2*q[3]**2),p[1]+2.2*q[0]*q[3],.24
-                pos.Set((x,y,z))
+                pos.Set(pallet(owner,x,y,poses,"asset_hashes" in self.scene))
                 rot.Set(self.transforms[owner][1].Get() if owner in poses else 0.)
         return [dict(tick=self.tick, time_ns=boundary(self.tick,self.hz), body_id=name,
                      p_m=p, q_wxyz=q) for name,(p,q) in poses.items()]
 
+    def render(self, data):
+        check(self.capture and self.camera,"Not a rendering session")
+        self.tick = data["k"]*self.n
+        poses = {p["body_id"]:(p["p_m"],p["q_wxyz"]) for p in data["poses"] if p["tick"]==self.tick}
+        check(poses.keys()==self.scene["tracks"].keys(),"Missing recorded pose")
+        self.sample((poses,data["cargo"]))
+        return dict(tick=self.tick,jpeg=self.camera.capture(self.world,poses["forklift1"][0]))
+
     def advance(self, n):
+        check(not self.capture,"Render-only worker")
         poses = self.sample()
-        image = {}
-        if self.camera:
-            k = self.tick // n
-            if k % self.capture["stride"] == 0 or k == self.capture["last"]:
-                position = next(p["p_m"] for p in poses if p["body_id"] == "forklift1")
-                image = {"camera_tick": self.tick, "jpeg": self.camera.capture(self.world, position)}
         for _ in range(n):
             self.tick += 1
             poses.extend(self.sample())
             if self.app:
                 self.world.step(render=self.view)
-                check(int(self.world.current_time_step_index) == self.base + self.tick, "Engine clock")
-        return dict(end_tick=self.base+self.tick,poses=poses,**image)
+                check(int(self.world.current_time_step_index) == self.base + self.tick-self.offset, "Engine clock")
+        return dict(end_tick=self.base+self.tick,poses=poses)
 
     def close(self):
         if self.app:

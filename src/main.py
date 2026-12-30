@@ -7,6 +7,7 @@ import json
 import hashlib
 from pathlib import Path
 import platform
+import sqlite3
 import sys
 import uuid
 
@@ -29,6 +30,16 @@ def arguments(argv=None):
     action.add_argument("--compare", action="store_true", help="run fixed then adaptive")
     action.add_argument("--warehouse", type=Path, nargs="?", const=ROOT/"scenarios/warehouse/a03.json")
     action.add_argument("--replay", type=Path, help="Open a saved .mtr in the desktop viewer")
+    action.add_argument("--render-run",type=Path,help="Render committed SQLite frames to --record")
+    action.add_argument("--watch-run",type=Path,help="Watch the latest committed SQLite frame via Isaac")
+    p.add_argument("--first",type=int,default=0,help="First step in SQLite replay")
+    p.add_argument("--count",type=int,help="Window count (replay and .mtr default to 2400, MP4 defaults to all)")
+    p.add_argument("--mp4",type=Path,help="Encode selected windows from --render-run")
+    p.add_argument("--parquet",type=Path,help="Export all per-link metrics from --render-run")
+    p.add_argument("--journal",type=Path,help="Store committed windows and recoverable state in SQLite")
+    p.add_argument("--resume",action="store_true")
+    p.add_argument("--reconnect",type=int,default=0,help="Bounded retries after worker connection loss")
+    action.add_argument("--verify-journal",type=Path,help="Check every committed SQLite step and request")
     action.add_argument("--audit-data", action="store_true")
     action.add_argument("--validate-links", type=Path)
     p.add_argument("--plan-only", action="store_true")
@@ -41,7 +52,7 @@ def arguments(argv=None):
     p.add_argument("--physics", choices=VERSIONS, default="linear")
     p.add_argument("--radio", choices=["geometry", "matlab"], default="geometry")
     p.add_argument("--channel", choices=["ideal", "los", "nlos", "auto"], default="ideal")
-    p.add_argument("--receiver", choices=["peak", "early"], default="peak")
+    p.add_argument("--receiver", choices=["peak", "early", "adaptive"], default="peak")
     p.add_argument("--policy", choices=["adaptive", "fixed"])
     p.add_argument("--delay-ms", type=int, default=5)
     p.add_argument("--drop-every", type=int, default=0)
@@ -49,6 +60,21 @@ def arguments(argv=None):
     p.add_argument("--port", type=int, default=5607)
     p.add_argument("--trace", type=Path, help="create a new evaluation-only JSONL file")
     args = p.parse_args(argv)
+    if (args.resume or args.reconnect) and (not args.journal or args.trace):
+        p.error("Recovery requires --journal without --trace")
+    if args.reconnect<0 or (args.journal and (not args.warehouse or args.plan_only)):
+        p.error("Use nonnegative --reconnect and --journal with a warehouse simulation")
+    if args.first<0 or (args.count is not None and args.count<=0):
+        p.error("Select a nonnegative start step and a positive count")
+    if (args.mp4 or args.parquet) and not args.render_run:
+        p.error("--mp4 and --parquet require --render-run DB")
+    if args.render_run or args.watch_run:
+        if (int(bool(args.render_run))!=sum(bool(x) for x in (args.record,args.mp4,args.parquet))
+                or args.camera or args.desktop or args.view or args.trace or args.dashboard or args.plan_only):
+            p.error("Use --render-run DB with one of --record, --mp4 or --parquet, or --watch-run DB")
+        if args.parquet and (args.first or args.count):
+            p.error("Parquet exports cover the whole run")
+        return args
     if (args.desktop or args.record) and (not args.warehouse or args.plan_only):
         p.error("--desktop and --record require a warehouse run")
     if args.desktop and args.physics == "isaac":
@@ -158,10 +184,23 @@ def main():
     print(f"Interpreter: {sys.executable}")
     args = arguments()
     try:
-        if args.replay:
+        if args.render_run:
+            from warehouse.render import offline
+            print(json.dumps(offline(args)))
+        elif args.watch_run:
+            from warehouse.render import watch
+            watch(args)
+        elif args.replay:
             from warehouse.studio import load_record
             from warehouse.desktop import show
-            show(load_record(args.replay))
+            if args.replay.suffix.lower()==".mtr":
+                show(load_record(args.replay))
+            else:
+                from warehouse.journal import replay
+                show(replay(args.replay,args.first,args.count or 2400))
+        elif args.verify_journal:
+            from warehouse.journal import audit_journal
+            print(json.dumps(audit_journal(args.verify_journal),indent=2))
         elif args.warehouse or args.audit_data or args.validate_links:
             from warehouse.study import launch
             print(json.dumps(launch(args), indent=2, allow_nan=False))
@@ -171,7 +210,7 @@ def main():
                 print(f"{module_id}  {info['name']}  {info['version']}  [{info['status']}]")
         elif args.simulate or args.compare:
             execute(args)
-    except (ValueError, OSError, RuntimeError, KeyError, ImportError) as error:
+    except (ValueError, OSError, RuntimeError, KeyError, ImportError, sqlite3.Error, EOFError) as error:
         sys.exit(f"Run failed: {error}")
 
 

@@ -27,6 +27,11 @@ python --version
 
 ## Warehouse experiments
 
+[Packet experiments and evaluation metrics](docs/warehouse-research.md) cover Phases 24.1–24.9.
+
+[Run the recoverable warehouse beta](docs/warehouse-beta.md) with SQLite checkpoints,
+separate Isaac rendering, MATLAB three-leg ranging and Parquet or MP4 export.
+
 Run `.\run.bat --warehouse --physics isaac --desktop --record a03.mtr` to
 capture the scene and switch between map and video in the local Qt viewer.
 Reopen with `.\run.bat --replay a03.mtr`. Use `--warehouse --desktop` for a

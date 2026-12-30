@@ -2,20 +2,26 @@
 
 from contextlib import ExitStack
 import csv
-import hashlib
+import platform
+from importlib.metadata import PackageNotFoundError, version
 import json
 import math
 from pathlib import Path
+import sys
 import time
 import uuid
 
 from physics import Physics, connection
-from physics_worker import FRAME
+from physics_worker import FRAME, VERSIONS, worker_signature
+from warehouse.geometry import attach, Window
 from ranging import ranging
 from twin_wire import boundary, check, digest, encode, unique
 from warehouse.routes import Timeline, plan
 from warehouse.sources import audit, DEFAULT_DATA, fingerprint, PROJECT
 from warehouse.medium import Network, resolve
+from warehouse.graph import timing
+from warehouse.motion import configure, audit_motion
+from warehouse.journal import Journal, TraceHash, at, frame_of
 
 DEFAULT = PROJECT / "scenarios/warehouse/a03.json"
 
@@ -23,7 +29,9 @@ DEFAULT = PROJECT / "scenarios/warehouse/a03.json"
 def settings(path):
     cfg = json.loads(Path(path).read_text(encoding="utf-8-sig"), object_pairs_hook=unique)
     encode(cfg)
-    check(cfg.keys() == json.loads(DEFAULT.read_text(encoding="utf8")).keys()
+    required = json.loads(DEFAULT.read_text(encoding="utf8")).keys()
+    optional = {"timing","graph","motion","propagation","radio_profile","mac","attempt_budget"}
+    check(required <= cfg.keys() <= required | optional
           and cfg["format"] == "mt.warehouse.v1", "Settings format")
     for key,lo,hi in (("start_s",0,86400),("seconds",1,86400),("slots",1,8),
                       ("fleet",1,8),("people",1,8),("retries",0,7),("delay_ms",0,60000)):
@@ -34,14 +42,32 @@ def settings(path):
         check(isinstance(cfg[key],list) and cfg[key] and len(set(cfg[key]))==len(cfg[key]),key)
     check(all(type(s) is int and 0<=s<2**32 for s in cfg["seeds"]), "Seeds")
     check(set(cfg["policies"]) <= {"fixed","adaptive"}, "Policy")
+    check(all(type(cfg[k]) in (float,int) for k in ("loss","occluded_loss","threshold_m")), "Radio numbers")
     check(0 <= cfg["loss"] <= 1 and 0 <= cfg["occluded_loss"] <= 1 and cfg["threshold_m"]>0, "Radio")
     for box in cfg["screens"]:
-        check(len(box)==6 and all(math.isfinite(x) for x in box)
+        check(len(box)==6 and all(type(x) in (float,int) and math.isfinite(x) for x in box)
               and all(a<b for a,b in zip(box[:3],box[3:])), "Screen bounds")
     e = cfg["energy"]
-    check(e.keys()=={"volts","tx_ma","rx_ma","idle_ma","frame_us"} and e["volts"]>0 and
+    check(e.keys()=={"volts","tx_ma","rx_ma","idle_ma","frame_us"} and
+          all(type(v) in (float,int) for v in e.values()) and e["volts"]>0 and
           0<=e["idle_ma"]<=min(e["tx_ma"],e["rx_ma"]) and 0<e["frame_us"]<=250, "Energy")
-    resolve(cfg["modules"])
+    resolve(cfg["modules"],cfg.get("graph"))
+    from warehouse import propagation, mac
+    propagation.validate(cfg)
+    mac.validate(cfg)
+    check("radio_profile" not in cfg or "propagation" in cfg,"Missing channel profile")
+    budget = cfg.get("attempt_budget",1)
+    check(type(budget) is int and 1<=budget<=cfg["slots"]*min(cfg["fleet"],cfg["people"]),"Attempt budget")
+    check(type(e["frame_us"]) is int,"Frame duration in integer microseconds")
+    if "radio_profile" in cfg:
+        r = cfg["radio_profile"]
+        check("mac" in cfg,"Packet receiver requires MAC")
+        check(r.get("snr_source","mac") in ("profile","mac") and 0<r.get("sync_min",.08)<=1,
+              "Receiver SNR source or sync level")
+        check(r.keys() <= {"clock_ppm","antenna_ns","jitter_ns","snr_db","threshold","snr_source","sync_min"},
+              "Unknown receiver setting")
+        check(cfg["mac"]["wake_us"]+cfg["mac"]["process_us"]+644<=1000,"HPRF exchange exceeds slot")
+    timing(cfg)
     return cfg
 
 
@@ -80,11 +106,22 @@ def validate_links(path):
 
 
 def experiment(cfg, args, output=None):
-    specs = resolve(cfg["modules"])
+    check("radio_profile" not in cfg or args.radio=="matlab","radio_profile requires --radio matlab")
+    check(not cfg.get("radio_profile") or args.channel!="ideal",
+          "Choose --channel auto, los or nlos for a waveform profile")
+    check(not cfg.get("propagation") or cfg.get("radio_profile") or cfg.get("mac"),
+          "Propagation needs a radio profile or SINR MAC")
+    check(args.radio=="matlab" or args.receiver=="peak","Receiver mode requires MATLAB")
+    check(not cfg.get("radio_profile") or cfg.get("mac"),"Packet receiver requires MAC")
+    check(not (args.radio=="matlab" and args.channel!="ideal" and cfg.get("mac") and
+               not cfg.get("radio_profile")),"Waveform MAC requires a receiver profile")
+    specs = resolve(cfg["modules"],cfg.get("graph"))
     scene = plan(DEFAULT_DATA,cfg["fleet"],cfg["jobs"],cfg["people"],cfg["assets"])
+    configure(scene,cfg.get("motion"))
+    attach(scene,cfg)
     timeline = Timeline(scene)
     p = {k:cfg[k] for k in ("fleet","people","jobs","start_s","assets")}
-    p.update(scene_id="a03",view=args.view)
+    p.update(scene_id="a03",radio_scene=scene["radio_scene"],view=args.view,motion=cfg.get("motion"))
     n = 60//cfg["rate_hz"]
     steps = cfg["seconds"]*cfg["rate_hz"]
     clock = dict(physics_hz=60,ticks_per_window=n,windows=steps)
@@ -98,58 +135,106 @@ def experiment(cfg, args, output=None):
     meta = dict(config=cfg, scene_hash=digest(scene), source=scene["input_sha256"],
                 modules={k:v.metadata for k,v in specs.items()}, clock=clock, code=code,
                 physics=args.physics,radio=args.radio,channel=args.channel,receiver=args.receiver)
-    mid = "m"+digest(meta)
+
     visual = args.dashboard or args.desktop or args.record
     frames = []
     stride = max(1,math.ceil(steps/2400))
-    if args.camera:
-        p["capture"] = dict(stride=stride, last=steps-1)
-    path_hash = hashlib.sha256()
-    trace_hash = hashlib.sha256()
+    mode_name = args.physics+" / "+args.radio+" / "+args.channel
+    path_hash = TraceHash()
+    trace_hash = TraceHash()
     def write(value):
         if output is not None:
             output.write(encode(value)+b"\n")
 
-    write(dict(kind="open",run_id=run_id,manifest_id=mid,manifest=meta,events=scene["events"]))
     started = time.perf_counter()
     with ExitStack() as stack:
+        from warehouse.studio import options
         measure = stack.enter_context(ranging(args.radio,args.channel,args.receiver))
+        packages = {}
+        for name in ("PySide6-Essentials","pyarrow","imageio-ffmpeg"):
+            try:
+                packages[name] = version(name)
+            except PackageNotFoundError:
+                packages[name] = None
+        meta["runtime"] = dict(python=platform.python_version(),platform=platform.platform(),
+                               packages=packages,worker=worker_signature(),engine_version=VERSIONS[args.physics],
+                               hash_format="sha256-chain-v1",**getattr(measure,"runtime",{}))
+        mid = "m"+digest(meta)
+        start = 0
+        journal = None
+        if args.journal:
+            header = dict(run_id=run_id,manifest_id=mid,manifest=meta,scene=scene,options=options(cfg["modules"]),mode=mode_name)
+            journal = Journal(args.journal,args.resume,header)
+            stack.callback(journal.close)
+            start = journal.start
+            run_id = journal.header["run_id"]
+            p["resume_step"] = start
+        write(dict(kind="open",run_id=run_id,manifest_id=mid,manifest=meta,events=scene["events"]))
         networks = {f"{seed}/{mode}":Network(cfg,specs,mode,seed,scene,stack,measure,args.channel)
                     for seed in cfg["seeds"] for mode in cfg["policies"]}
+        if journal:
+            journal.recover(networks,path_hash,trace_hash)
         sock = stack.enter_context(connection(args.physics,remote))
         world = Physics(sock,run_id,"sim",params,args.physics,mid,scene)
         stack.callback(world.close)
         ready = time.perf_counter()
-        for k in range(steps):
+        ping_ms = [world.heartbeat(start)]
+        for k in range(start,steps):
+            if k>start and (k-start)%cfg["rate_hz"]==0:
+                ping_ms.append(world.heartbeat(k))
             a,b = boundary(k*n,60),boundary((k+1)*n,60)
             ctx = dict(run_id=run_id,step_id=k,t0_ns=a,t1_ns=b)
             world.on_boundary(ctx)
             rows = world.step({})["poses"]
             t = cfg["start_s"]+k*n/60
             cargo = timeline.cargo(t)
-            decisions = {label:net.step(ctx,rows,cargo) for label,net in networks.items()}
+            window = Window(scene,rows,cfg["start_s"])
+            decisions = {label:net.step(ctx,window) for label,net in networks.items()}
             world.commit()
             path_hash.update(encode(rows))
             trace_hash.update(encode(decisions))
-            write(dict(kind="step",**ctx,scene_s=t,cargo=cargo,poses=rows,results=decisions))
-            if visual and (k%stride==0 or k==steps-1):
-                frames.append(dict(k=k,t=t,poses=[r for r in rows if r["tick"]==k*n],
-                                   cargo=cargo,results=decisions))
-                if args.camera:
-                    frames[-1]["jpeg"] = world.jpeg
+            row = dict(kind="step",**ctx,scene_s=t,cargo=cargo,poses=rows,results=decisions)
+            if cfg.get("motion"):
+                row["motion"] = audit_motion(rows,cargo,cfg["motion"],60,scene["grid"],
+                                              lambda tick: timeline.cargo(cfg["start_s"]+tick/60))
+            if journal:
+                journal.commit(row,networks,path_hash,trace_hash)
+            elif visual and (k%stride==0 or k==steps-1):
+                frames.append(frame_of(row))
+            write(row)
         elapsed = time.perf_counter()-ready
-        summary = dict(run_id=run_id,manifest_id=mid,path_sha256=path_hash.hexdigest(),
+        summary = dict(timing=timing(cfg),runtime=meta["runtime"],run_id=run_id,manifest_id=mid,path_sha256=path_hash.hexdigest(),
                        decisions_sha256=trace_hash.hexdigest(),steps=steps,actors=len(scene["tracks"]),
                        tasks=len(scene["events"]),completed=sum(e["dropped_s"]<=cfg["start_s"]+cfg["seconds"]
                                                                 for e in scene["events"]),
                        planned_end_s=scene["duration_s"],worker_retries=world.rpc.retries,
-                       startup_s=ready-started,execution_s=elapsed,windows_per_s=steps/elapsed,
+                       startup_s=ready-started,execution_s=elapsed,windows_per_s=(steps-start)/max(elapsed,1e-9),
+                       resumed_at=start,heartbeat_count=len(ping_ms),max_ping_ms=max(ping_ms),
                        runs={label:net.summary() for label,net in networks.items()})
+        if journal:
+            journal.finish(summary)
+            if visual:
+                sample_ids = list(range(0,steps,stride))
+                if sample_ids[-1]!=steps-1:
+                    sample_ids.append(steps-1)
+                frames = [at(journal.db,k) for k in sample_ids]
     write(dict(kind="close",**summary))
+    if output is not None:
+        output.flush()
     if visual:
-        from warehouse.studio import export, options, save_record
-        data = dict(scene=scene,frames=frames,summary=summary,config=cfg,options=options(),
-                    mode=args.physics+" / "+args.radio+" / "+args.channel)
+        from warehouse.studio import export, save_record
+        data = dict(scene=scene,frames=frames,summary=summary,config=cfg,options=options(cfg["modules"]),
+                    mode=mode_name)
+        if args.camera:
+            from warehouse.render import capture
+            try:
+                render_s = capture(data,remote)
+            except Exception as error:
+                for frame in frames:
+                    frame.pop("jpeg",None)
+                summary["camera_error"] = str(error)
+            else:
+                print(f"Rendered {len(frames)} frames in {render_s:.2f} s",file=sys.stderr)
         if args.record:
             save_record(args.record,data)
         if args.dashboard:
@@ -168,6 +253,8 @@ def launch(args):
     cfg = settings(args.warehouse)
     if args.plan_only:
         scene = plan(DEFAULT_DATA,cfg["fleet"],cfg["jobs"],cfg["people"],cfg["assets"])
+        configure(scene,cfg.get("motion"))
+        attach(scene,cfg)
         return dict(hash=digest(scene),events=scene["events"],planned_end_s=scene["duration_s"])
     if args.record:
         check(not args.record.exists() and args.record.suffix.lower()==".mtr"
@@ -175,6 +262,16 @@ def launch(args):
     if args.dashboard:
         check(not args.dashboard.exists() and args.dashboard.suffix.lower()==".html"
               and args.dashboard!=args.trace,"Use a new HTML file")
+    if args.journal:
+        check(args.journal!=args.trace and args.journal.suffix.lower() in (".db",".sqlite"),"Use a .sqlite or .db journal")
+        check(args.journal.is_file() if args.resume else not args.journal.exists(),"Check journal path and --resume")
     with ExitStack() as stack:
         out = stack.enter_context(args.trace.open("xb")) if args.trace else None
-        return experiment(cfg,args,out)
+        for attempt in range(args.reconnect+1):
+            try:
+                return experiment(cfg,args,out)
+            except (ConnectionError,TimeoutError):
+                if attempt>=args.reconnect or not args.journal.is_file():
+                    raise
+                args.resume = True
+                time.sleep(min(5.,.25*2**min(attempt,5)))

@@ -281,11 +281,13 @@ class Viewer(QWidget):
         left.addWidget(self.caption)
         right = card(center,2)
         self.risk = label("","head")
+        self.freshness = label("","muted")
         row(right,label("관측과 판단","head"),None,self.risk)
         self.pair = QComboBox()
         for d in self.frames[0]["results"][self.condition.currentData()]["decisions"]:
             self.pair.addItem("   ↔   ".join(map(actor,d["pair"])))
         right.addWidget(self.pair)
+        right.addWidget(self.freshness)
         grid = QGridLayout()
         right.addLayout(grid)
         self.metrics = []
@@ -412,6 +414,14 @@ class Viewer(QWidget):
                   f"{r['delivered']} / {r['attempts']}",f"{sum(r['energy_mj'].values()):.2f} mJ"]
         for cell,text in zip(self.metrics,values):
             cell.setText(text)
+        age = decision.get("age_ns")
+        if full or "age_ns" not in decision:
+            self.freshness.setText("")
+        elif age is None:
+            self.freshness.setText("수신 이력 없음")
+        else:
+            stale = "  ·  유효기간 초과" if decision.get("stale") else ""
+            self.freshness.setText(f"측정 후 경과  {age/1e6:.1f} ms{stale}")
         risk = decision.get("risk")
         self.risk.setText({None:"계획","high":"근접","medium":"주의","low":"일반"}.get(risk,"미관측"))
         self.risk.setStyleSheet("color:"+("#b83825" if risk=="high" else "#007961"))

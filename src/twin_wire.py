@@ -10,10 +10,11 @@ MAX_FRAME = 16 << 20
 VERSION = "mt.worker.v1"
 FIELDS = {"protocol", "run_id", "worker_id", "step_id", "t0_ns", "t1_ns",
           "op", "schema_id", "payload"}
-SCHEMA = {"open": "mt.open.v1", "ready": "mt.ready.v1", "advance": "physics.advance.v1",
+SCHEMA = {"ping":"mt.ping.v1","pong":"mt.pong.v1","render":"mt.render.v1","image":"mt.image.v1",
+          "open": "mt.open.v1", "ready": "mt.ready.v1", "advance": "physics.advance.v1",
           "result": "physics.result.v1", "error": "mt.error.v1",
           **dict.fromkeys(("commit", "committed", "close", "closed"), "mt.empty.v1")}
-REPLY = {"open": "ready", "advance": "result", "commit": "committed", "close": "closed"}
+REPLY = {"ping":"pong","render":"image","open": "ready", "advance": "result", "commit": "committed", "close": "closed"}
 
 
 def unique(pairs):
@@ -150,8 +151,15 @@ class Session:
             check(type(self.n) is int and type(self.hz) is int and 1 <= self.n <= 1000
                   and 1 <= self.hz <= 1000, "Invalid clock")
             self.engine = self.factory(data)
+            self.k = data.get("config",{}).get("resume_step",0)
+            check(type(self.k) is int and self.k>=0,"Resume step")
             return answer(msg, "ready", dict(manifest_id=data["manifest_id"], base_tick=self.engine.base))
         check(identity == self.identity, "Wrong session")
+        if op == "ping":
+            return answer(msg,"pong",dict(next=self.k,pending=self.pending is not None))
+        if op == "render":
+            check(self.pending is None and hasattr(self.engine,"render"),"Render session")
+            return answer(msg,"image",self.engine.render(data))
         if op == "close":
             return answer(msg, "closed")
         if op == "commit" and msg == self.last:

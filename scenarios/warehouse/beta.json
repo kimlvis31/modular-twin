@@ -1,0 +1,137 @@
+{
+  "format": "mt.warehouse.v1",
+  "assets": "procedural",
+  "jobs": "first",
+  "fleet": 1,
+  "people": 1,
+  "start_s": 28,
+  "seconds": 10,
+  "rate_hz": 10,
+  "seeds": [
+    31
+  ],
+  "policies": [
+    "fixed",
+    "adaptive"
+  ],
+  "modules": {
+    "estimate": "p1",
+    "risk": "p2",
+    "policy": "p3"
+  },
+  "threshold_m": 2.3,
+  "slots": 2,
+  "attempt_budget": 2,
+  "retries": 1,
+  "delay_ms": 5,
+  "loss": 0,
+  "occluded_loss": 0.15,
+  "energy": {
+    "volts": 3,
+    "tx_ma": 30,
+    "rx_ma": 45,
+    "idle_ma": 0.04,
+    "frame_us": 132
+  },
+  "screens": [],
+  "timing": {
+    "valid_ms": 350,
+    "fixed_ms": 300,
+    "low_ms": 300,
+    "high_ms": 100,
+    "unknown_ms": 100
+  },
+  "graph": {
+    "connections": {
+      "estimate.observations": "input.observations",
+      "risk.states": "estimate.states",
+      "policy.states": "estimate.states",
+      "policy.risks": "risk.risks",
+      "policy.resources": "input.resources"
+    },
+    "outputs": {
+      "states": "estimate.states",
+      "risks": "risk.risks",
+      "requests": "policy.requests"
+    }
+  },
+  "motion": {
+    "blend_s": 0.45,
+    "speed_mps": 1.6,
+    "loaded_mps": 1.1,
+    "accel_mps2": 2.5,
+    "radius_m": 0.32,
+    "walk_mps": 1.2,
+    "clearance_m": 0.5
+  },
+  "mac": {
+    "tx_dbm": -14,
+    "reference_loss_db": 48,
+    "path_exponent": 2,
+    "noise_dbm": -94,
+    "min_sinr_db": 6,
+    "sleep_ma": 0.002,
+    "wake_ma": 6,
+    "process_ma": 8,
+    "wake_us": 40,
+    "process_us": 40,
+    "timeout_us": 420
+  },
+  "propagation": {
+    "mode": "ray",
+    "coherence_ms": 200,
+    "obstacle_db": 12,
+    "shadow_db": 2,
+    "coefficients": {
+      "floor": -0.55,
+      "metal": -0.8
+    },
+    "planes": [
+      {
+        "axis": 2,
+        "at_m": 0,
+        "span_m": [
+          [
+            0,
+            97.9
+          ],
+          [
+            0,
+            68.2
+          ]
+        ],
+        "material": "floor"
+      },
+      {
+        "axis": 0,
+        "at_m": 40,
+        "span_m": [
+          [
+            26,
+            39
+          ],
+          [
+            0,
+            4
+          ]
+        ],
+        "material": "metal"
+      }
+    ]
+  },
+  "radio_profile": {
+    "clock_ppm": [
+      12,
+      -8
+    ],
+    "antenna_ns": [
+      0,
+      0
+    ],
+    "jitter_ns": 0.15,
+    "snr_source": "mac",
+    "sync_min": 0.08,
+    "snr_db": 22,
+    "threshold": 0.18
+  }
+}

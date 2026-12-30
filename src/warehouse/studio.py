@@ -6,15 +6,18 @@ import json
 from twin_wire import check
 
 from module_registry import discover
-from warehouse.medium import SIGNATURES
+from warehouse.graph import SIGNATURES
 
 
-def options():
+def options(selection=None):
     registry = discover()
+    signatures = SIGNATURES if selection is None else {
+        k:(registry[name].metadata["inputs"],registry[name].metadata["outputs"])
+        for k,name in selection.items()}
     return {
         role:[k for k,v in registry.items()
               if (v.metadata["inputs"],v.metadata["outputs"])==signature]
-        for role,signature in SIGNATURES.items()
+        for role,signature in signatures.items()
     }
 
 

@@ -5,7 +5,7 @@ class Module:
     def __init__(self):
         self.latest = None
 
-    def step(self, *, measurements, now, radios, bodies):
+    def step(self, *, measurements, now, radios, bodies, valid_ns=350_000_000):
         for row in measurements:
             if row["pair"] != radios or row["status"] != "ok":
                 continue
@@ -14,7 +14,7 @@ class Module:
         if self.latest is None:
             return []
         row = self.latest
-        valid = now - row["measured_ns"] <= 350_000_000
+        valid = now - row["measured_ns"] <= valid_ns
         return [dict(estimate_id=f"e{now}-{row['obs_id']}", object_id=bodies[1],
                      basis_ns=row["measured_ns"], produced_ns=now,
                      frame_id="radial_" + radios[0], valid=valid,
