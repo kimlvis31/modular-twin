@@ -94,15 +94,17 @@ class Isaac(Motion):
 def factory(engine):
     def create(data):
         check(data["engine"] == engine and data["engine_version"] == VERSIONS[engine], "Engine")
-        check(data["scene_sha256"] == SCENE_HASH and data["frame"] == FRAME
-              and data["config"] == {"scene_id": "crossing"}, "Scene")
+        check(data["frame"] == FRAME, "Frame")
         if engine == "isaac":
             from pathlib import Path
             import os
             version = (Path(os.environ["ISAAC_PATH"]) / "VERSION").read_text().strip()
             check(version.split("-")[0] == VERSIONS[engine], "Isaac version")
-            return Isaac(data)
-        return Motion(data)
+        if data["config"].get("scene_id") == "a03":
+            from warehouse.stage import Replay
+            return Replay(data)
+        check(data["scene_sha256"] == SCENE_HASH and data["config"] == {"scene_id": "crossing"}, "Scene")
+        return Isaac(data) if engine == "isaac" else Motion(data)
     return create
 
 

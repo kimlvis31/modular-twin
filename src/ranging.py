@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 
 
-def geometric(a, b, seed):
+def geometric(a, b, seed, model="ideal"):
     d = math.dist(a, b)
     tof = d * 1e9 / 299792458
     return d, math.ceil(250000 + 3 * tof), 0, 0, tof
@@ -28,8 +28,8 @@ def ranging(backend, channel, receiver="peak"):
     engine = matlab.engine.start_matlab("-nodesktop -nosplash")
     try:
         engine.addpath(str(Path(__file__).resolve().parent), nargout=0)
-        def measure(a, b, seed):
-            result = engine.mt_range(matlab.double([a]), matlab.double([b]), channel,
+        def measure(a, b, seed, model=channel):
+            result = engine.mt_range(matlab.double([a]), matlab.double([b]), model,
                                      float(seed), receiver, nargout=1)
             distance, delay, samples, air, tof = result[0]
             if not all(math.isfinite(v) and v >= 0 for v in (distance, delay, samples, air, tof)):

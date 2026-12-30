@@ -15,6 +15,8 @@ from twin_wire import boundary
 ENGINES = "--engines" in sys.argv
 if ENGINES:
     sys.argv.remove("--engines")
+os.environ["MT_TEST_ENGINES"] = "1" if ENGINES else "0"
+from test_platform import Warehouse, Experiments
 
 
 def example():

@@ -11,7 +11,7 @@ import subprocess
 import sys
 
 from physics_worker import SCENE, SCENE_HASH, VERSIONS
-from twin_wire import Client, boundary, check, read_exact
+from twin_wire import Client, boundary, check, read_exact, digest
 
 
 @contextmanager
@@ -55,15 +55,17 @@ def connection(engine, remote=None):
 
 
 class Physics:
-    def __init__(self, sock, run, worker, cfg, engine, manifest):
+    def __init__(self, sock, run, worker, cfg, engine, manifest, scene=None):
         self.rpc = Client(sock, run, worker)
         self.n = cfg["clock"]["ticks_per_window"]
         self.hz = cfg["clock"]["physics_hz"]
+        self.names = list(scene["tracks"] if scene else SCENE)
+        scene_hash = digest(scene) if scene else SCENE_HASH
         sock.settimeout(240)
         ready = self.rpc.call("open", payload=dict(
-            manifest_id=manifest, scene_sha256=SCENE_HASH, engine=engine, engine_version=VERSIONS[engine],
+            manifest_id=manifest, scene_sha256=scene_hash, engine=engine, engine_version=VERSIONS[engine],
             physics_hz=self.hz, ticks_per_window=self.n, frame=cfg["frame"], seed=cfg["seed"],
-            config={"scene_id": cfg["profile"]["scene_id"]}))
+            config=cfg["profile"] if scene else {"scene_id": cfg["profile"]["scene_id"]}))
         self.base = ready["base_tick"]
         check(ready["manifest_id"] == manifest and type(self.base) is int and self.base >= 0, "Handshake")
         sock.settimeout(15)
@@ -77,14 +79,14 @@ class Physics:
         start = self.interval[0] * self.n
         check(result["end_tick"] == self.base + start + self.n, "Engine step")
         rows = result["poses"]
-        expected = [(i, name) for i in range(start, start + self.n + 1) for name in SCENE]
+        expected = [(i, name) for i in range(start, start + self.n + 1) for name in self.names]
         check([(r["tick"], r["body_id"]) for r in rows] == expected, "Pose sequence")
         for r in rows:
             check(r["time_ns"] == boundary(r["tick"], self.hz) and len(r["p_m"]) == 3
                   and len(r["q_wxyz"]) == 4 and abs(math.hypot(*r["q_wxyz"]) - 1) < 1e-5, "Pose")
         if self.last is not None:
-            check(self.last == rows[:len(SCENE)], "Inconsistent endpoint")
-        self.last = rows[-len(SCENE):]
+            check(self.last == rows[:len(self.names)], "Inconsistent endpoint")
+        self.last = rows[-len(self.names):]
         return {"poses": rows}
 
     def commit(self):

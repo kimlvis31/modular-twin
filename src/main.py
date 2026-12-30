@@ -27,10 +27,16 @@ def arguments(argv=None):
     action.add_argument("--list-modules", action="store_true")
     action.add_argument("--simulate", action="store_true")
     action.add_argument("--compare", action="store_true", help="run fixed then adaptive")
+    action.add_argument("--warehouse", type=Path, nargs="?", const=ROOT/"scenarios/warehouse/a03.json")
+    action.add_argument("--audit-data", action="store_true")
+    action.add_argument("--validate-links", type=Path)
+    p.add_argument("--plan-only", action="store_true")
+    p.add_argument("--dashboard", type=Path)
+    p.add_argument("--view", action="store_true", help="Render warehouse playback in Isaac Sim")
     p.add_argument("--scenario", type=Path, default=ROOT / "docs/uwb.scenario.json")
     p.add_argument("--physics", choices=VERSIONS, default="linear")
     p.add_argument("--radio", choices=["geometry", "matlab"], default="geometry")
-    p.add_argument("--channel", choices=["ideal", "los", "nlos"], default="ideal")
+    p.add_argument("--channel", choices=["ideal", "los", "nlos", "auto"], default="ideal")
     p.add_argument("--receiver", choices=["peak", "early"], default="peak")
     p.add_argument("--policy", choices=["adaptive", "fixed"])
     p.add_argument("--delay-ms", type=int, default=5)
@@ -41,6 +47,10 @@ def arguments(argv=None):
     args = p.parse_args(argv)
     if args.delay_ms < 0 or args.drop_every < 0 or (args.policy and args.compare):
         p.error("Use nonnegative delay/drop values and only one policy selection")
+    if (args.channel == "auto" or args.dashboard or args.view or args.plan_only) and not args.warehouse:
+        p.error("Use --warehouse for these options")
+    if args.warehouse and (args.drop_every or args.delay_ms != 5 or args.policy):
+        p.error("Specify warehouse loss, delay_ms and policies in its JSON configuration")
     return args
 
 
@@ -137,7 +147,10 @@ def main():
     print(f"Interpreter: {sys.executable}")
     args = arguments()
     try:
-        if args.list_modules:
+        if args.warehouse or args.audit_data or args.validate_links:
+            from warehouse.study import launch
+            print(json.dumps(launch(args), indent=2, allow_nan=False))
+        elif args.list_modules:
             for module_id, spec in discover().items():
                 info = spec.metadata
                 print(f"{module_id}  {info['name']}  {info['version']}  [{info['status']}]")

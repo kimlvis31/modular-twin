@@ -1,0 +1,37 @@
+{
+  "format": "mt.warehouse.v1",
+  "jobs": "hour",
+  "fleet": 2,
+  "people": 2,
+  "start_s": 28,
+  "seconds": 10,
+  "rate_hz": 10,
+  "seeds": [
+    31,
+    55
+  ],
+  "policies": [
+    "fixed",
+    "adaptive"
+  ],
+  "modules": {
+    "estimate": "p1",
+    "risk": "p2",
+    "policy": "p3"
+  },
+  "threshold_m": 2.3,
+  "slots": 4,
+  "retries": 1,
+  "delay_ms": 5,
+  "loss": 0.02,
+  "occluded_loss": 0.2,
+  "energy": {
+    "volts": 3,
+    "tx_ma": 30,
+    "rx_ma": 45,
+    "idle_ma": 0.04,
+    "frame_us": 132
+  },
+  "screens": [],
+  "assets": "library"
+}

@@ -25,6 +25,13 @@ fi
 python --version
 ```
 
+## Warehouse experiments
+
+Use `.\run.bat --warehouse --dashboard a03.html` for an offline A03 replay.
+This profile reads the original exports from the local dataset directory.
+The [warehouse guide](docs/warehouse.md) covers setup, the optional USD fleet,
+paired policies, measurement assumptions, scenario editing and held-out checks.
+
 ## Run
 
 From the repository root, use `.\run.bat` on Windows or `./run.sh` on
