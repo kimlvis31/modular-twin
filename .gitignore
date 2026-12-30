@@ -1,0 +1,49 @@
+# Virtual environments and local Python state
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+.ipynb_checkpoints/
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+*.local.toml
+*.local.yaml
+*.pem
+*.key
+
+# Local datasets, simulations and reports
+/data/raw/
+/data/private/
+/runs/
+/outputs/
+/artifacts/
+/logs/
+*.log
+
+# MATLAB / Simulink generated files
+*.asv
+*.m~
+*.mex*
+*.slxc
+slprj/
+*_grt_rtw/
+*_ert_rtw/
+
+# Editors and operating systems
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+Desktop.ini
