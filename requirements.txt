@@ -1,2 +1,2 @@
-# No third-party dependencies are needed for the initial Python environment.
-# Add shared Python runtime dependencies here as the simulator grows.
+# Native replay UI (Qt Widgets and image codecs only).
+PySide6-Essentials==6.12.1

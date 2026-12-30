@@ -68,7 +68,9 @@ class Physics:
             config=cfg["profile"] if scene else {"scene_id": cfg["profile"]["scene_id"]}))
         self.base = ready["base_tick"]
         check(ready["manifest_id"] == manifest and type(self.base) is int and self.base >= 0, "Handshake")
-        sock.settimeout(15)
+        self.capture = cfg["profile"].get("capture")
+        self.jpeg = None
+        sock.settimeout(120 if self.capture else 15)
         self.last = None
 
     def on_boundary(self, context):
@@ -87,6 +89,13 @@ class Physics:
         if self.last is not None:
             check(self.last == rows[:len(self.names)], "Inconsistent endpoint")
         self.last = rows[-len(self.names):]
+        self.jpeg = None
+        if self.capture:
+            k = self.interval[0]
+            if k % self.capture["stride"] == 0 or k == self.capture["last"]:
+                check(result.get("camera_tick") == start, "Missing or mistimed camera frame")
+                self.jpeg = result.get("jpeg")
+                check(isinstance(self.jpeg, str) and self.jpeg.startswith("/9j/"), "Invalid camera JPEG")
         return {"poses": rows}
 
     def commit(self):

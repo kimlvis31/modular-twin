@@ -28,7 +28,8 @@ class Replay:
         self.timeline = Timeline(self.scene)
         self.start, self.hz = c["start_s"], cfg["physics_hz"]
         self.base = self.tick = 0
-        self.app = None
+        self.app = self.camera = None
+        self.capture = c.get("capture")
         if cfg["engine"] == "isaac":
             from isaacsim import SimulationApp
             self.app = SimulationApp({"headless": not c["view"], "multi_gpu": False})
@@ -112,6 +113,9 @@ class Replay:
                 continue
             box(path+"/Pallet",(0,0,.08),(.9,.8,.16),(.62,.39,.16))
             box(path+"/Load",(0,0,.51),(.82,.74,.70),(.78,.60,.33))
+        if self.capture:
+            from warehouse.camera import ReplayCamera
+            self.camera = ReplayCamera(stage)
         self.world.reset()
         self.base = int(self.world.current_time_step_index)
 
@@ -145,14 +149,24 @@ class Replay:
 
     def advance(self, n):
         poses = self.sample()
+        image = {}
+        if self.camera:
+            k = self.tick // n
+            if k % self.capture["stride"] == 0 or k == self.capture["last"]:
+                position = next(p["p_m"] for p in poses if p["body_id"] == "forklift1")
+                image = {"camera_tick": self.tick, "jpeg": self.camera.capture(self.world, position)}
         for _ in range(n):
             self.tick += 1
             poses.extend(self.sample())
             if self.app:
                 self.world.step(render=self.view)
                 check(int(self.world.current_time_step_index) == self.base + self.tick, "Engine clock")
-        return dict(end_tick=self.base+self.tick,poses=poses)
+        return dict(end_tick=self.base+self.tick,poses=poses,**image)
 
     def close(self):
         if self.app:
-            self.app.close()
+            try:
+                if self.camera:
+                    self.camera.close()
+            finally:
+                self.app.close()

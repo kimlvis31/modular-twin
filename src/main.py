@@ -28,10 +28,14 @@ def arguments(argv=None):
     action.add_argument("--simulate", action="store_true")
     action.add_argument("--compare", action="store_true", help="run fixed then adaptive")
     action.add_argument("--warehouse", type=Path, nargs="?", const=ROOT/"scenarios/warehouse/a03.json")
+    action.add_argument("--replay", type=Path, help="Open a saved .mtr in the desktop viewer")
     action.add_argument("--audit-data", action="store_true")
     action.add_argument("--validate-links", type=Path)
     p.add_argument("--plan-only", action="store_true")
     p.add_argument("--dashboard", type=Path)
+    p.add_argument("--desktop", action="store_true", help="Open the native viewer after the warehouse run")
+    p.add_argument("--record", type=Path, help="Save a .mtr for offline desktop replay")
+    p.add_argument("--camera", action="store_true", help="Capture Isaac Sim frames for replay")
     p.add_argument("--view", action="store_true", help="Render warehouse playback in Isaac Sim")
     p.add_argument("--scenario", type=Path, default=ROOT / "docs/uwb.scenario.json")
     p.add_argument("--physics", choices=VERSIONS, default="linear")
@@ -45,6 +49,13 @@ def arguments(argv=None):
     p.add_argument("--port", type=int, default=5607)
     p.add_argument("--trace", type=Path, help="create a new evaluation-only JSONL file")
     args = p.parse_args(argv)
+    if (args.desktop or args.record) and (not args.warehouse or args.plan_only):
+        p.error("--desktop and --record require a warehouse run")
+    if args.desktop and args.physics == "isaac":
+        args.camera = True
+    if args.camera and (not args.warehouse or args.physics != "isaac" or args.plan_only
+                        or not (args.dashboard or args.desktop or args.record)):
+        p.error("--camera requires --warehouse --physics isaac and --desktop, --record or --dashboard")
     if args.delay_ms < 0 or args.drop_every < 0 or (args.policy and args.compare):
         p.error("Use nonnegative delay/drop values and only one policy selection")
     if (args.channel == "auto" or args.dashboard or args.view or args.plan_only) and not args.warehouse:
@@ -147,7 +158,11 @@ def main():
     print(f"Interpreter: {sys.executable}")
     args = arguments()
     try:
-        if args.warehouse or args.audit_data or args.validate_links:
+        if args.replay:
+            from warehouse.studio import load_record
+            from warehouse.desktop import show
+            show(load_record(args.replay))
+        elif args.warehouse or args.audit_data or args.validate_links:
             from warehouse.study import launch
             print(json.dumps(launch(args), indent=2, allow_nan=False))
         elif args.list_modules:

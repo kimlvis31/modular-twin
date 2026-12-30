@@ -99,8 +99,11 @@ def experiment(cfg, args, output=None):
                 modules={k:v.metadata for k,v in specs.items()}, clock=clock, code=code,
                 physics=args.physics,radio=args.radio,channel=args.channel,receiver=args.receiver)
     mid = "m"+digest(meta)
+    visual = args.dashboard or args.desktop or args.record
     frames = []
     stride = max(1,math.ceil(steps/2400))
+    if args.camera:
+        p["capture"] = dict(stride=stride, last=steps-1)
     path_hash = hashlib.sha256()
     trace_hash = hashlib.sha256()
     def write(value):
@@ -129,9 +132,11 @@ def experiment(cfg, args, output=None):
             path_hash.update(encode(rows))
             trace_hash.update(encode(decisions))
             write(dict(kind="step",**ctx,scene_s=t,cargo=cargo,poses=rows,results=decisions))
-            if args.dashboard and (k%stride==0 or k==steps-1):
+            if visual and (k%stride==0 or k==steps-1):
                 frames.append(dict(k=k,t=t,poses=[r for r in rows if r["tick"]==k*n],
                                    cargo=cargo,results=decisions))
+                if args.camera:
+                    frames[-1]["jpeg"] = world.jpeg
         elapsed = time.perf_counter()-ready
         summary = dict(run_id=run_id,manifest_id=mid,path_sha256=path_hash.hexdigest(),
                        decisions_sha256=trace_hash.hexdigest(),steps=steps,actors=len(scene["tracks"]),
@@ -141,10 +146,17 @@ def experiment(cfg, args, output=None):
                        startup_s=ready-started,execution_s=elapsed,windows_per_s=steps/elapsed,
                        runs={label:net.summary() for label,net in networks.items()})
     write(dict(kind="close",**summary))
-    if args.dashboard:
-        from warehouse.studio import export
-        export(args.dashboard,dict(scene=scene,frames=frames,summary=summary,config=cfg,
-                                   mode=args.physics+" / "+args.radio+" / "+args.channel))
+    if visual:
+        from warehouse.studio import export, options, save_record
+        data = dict(scene=scene,frames=frames,summary=summary,config=cfg,options=options(),
+                    mode=args.physics+" / "+args.radio+" / "+args.channel)
+        if args.record:
+            save_record(args.record,data)
+        if args.dashboard:
+            export(args.dashboard,data)
+        if args.desktop:
+            from warehouse.desktop import show
+            show(data)
     return summary
 
 
@@ -157,6 +169,9 @@ def launch(args):
     if args.plan_only:
         scene = plan(DEFAULT_DATA,cfg["fleet"],cfg["jobs"],cfg["people"],cfg["assets"])
         return dict(hash=digest(scene),events=scene["events"],planned_end_s=scene["duration_s"])
+    if args.record:
+        check(not args.record.exists() and args.record.suffix.lower()==".mtr"
+              and args.record!=args.trace, "Use a new .mtr file")
     if args.dashboard:
         check(not args.dashboard.exists() and args.dashboard.suffix.lower()==".html"
               and args.dashboard!=args.trace,"Use a new HTML file")

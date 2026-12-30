@@ -1,20 +1,44 @@
 """Export a self-contained, offline replay with no network dependencies."""
 from pathlib import Path
+import gzip
 import json
+
+from twin_wire import check
 
 from module_registry import discover
 from warehouse.medium import SIGNATURES
 
 
-def export(path, data):
+def options():
     registry = discover()
-    data["options"] = {
+    return {
         role:[k for k,v in registry.items()
               if (v.metadata["inputs"],v.metadata["outputs"])==signature]
         for role,signature in SIGNATURES.items()
     }
-    raw = json.dumps(data,ensure_ascii=False,allow_nan=False,separators=(",",":"))
+
+
+def save_record(path, data):
+    with gzip.open(path, "xt", encoding="utf8", compresslevel=1) as stream:
+        json.dump({"format":"mt.replay.v1", **data}, stream, ensure_ascii=False,
+                  allow_nan=False, separators=(",",":"))
+
+
+def load_record(path):
+    with gzip.open(path, "rt", encoding="utf8") as stream:
+        data = json.load(stream)
+    check(isinstance(data,dict) and data.get("format")=="mt.replay.v1" and data.get("frames"),
+          "Expected a Modular Twin .mtr replay")
+    return data
+
+
+def export(path, data):
     template = Path(__file__).with_name("studio.html").read_text(encoding="utf8")
-    html = template.replace("__DATA__",raw.replace("<","\\u003c"))
+    before, after = template.split("__DATA__")
+    # Stream the JSON to avoid additional full copies of the embedded JPEGs.
+    encoder = json.JSONEncoder(ensure_ascii=False,allow_nan=False,separators=(",",":"))
     with path.open("x",encoding="utf8",newline="\n") as f:
-        f.write(html)
+        f.write(before)
+        for chunk in encoder.iterencode(data):
+            f.write(chunk.replace("<","\\u003c"))
+        f.write(after)

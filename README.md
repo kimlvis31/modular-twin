@@ -27,7 +27,10 @@ python --version
 
 ## Warehouse experiments
 
-Use `.\run.bat --warehouse --dashboard a03.html` for an offline A03 replay.
+Run `.\run.bat --warehouse --physics isaac --desktop --record a03.mtr` to
+capture the scene and switch between map and video in the local Qt viewer.
+Reopen with `.\run.bat --replay a03.mtr`. Use `--warehouse --desktop` for a
+map-only run or `--warehouse --dashboard a03.html` for an offline HTML export.
 This profile reads the original exports from the local dataset directory.
 The [warehouse guide](docs/warehouse.md) covers setup, the optional USD fleet,
 paired policies, measurement assumptions, scenario editing and held-out checks.

@@ -30,6 +30,7 @@ htmlcov/
 /data/private/
 /runs/
 /outputs/
+*.mtr
 /artifacts/
 /logs/
 *.log

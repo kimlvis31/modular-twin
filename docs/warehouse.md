@@ -5,6 +5,31 @@ The original exports stay outside this repository. By default the loader reads
 `../datasets`. Set `MT_DATASETS` to an absolute dataset directory on each
 machine to override it. Preserve the folder names and UTF-8 CSV/JSON files.
 
+## Native replay
+
+Run setup after updating to install PySide6 Essentials in the project environment.
+
+```bat
+.\run.bat --warehouse --physics isaac --desktop --record a03.mtr
+.\run.bat --replay a03.mtr
+```
+
+The first command saves a new recording, closes workers and opens the Qt viewer.
+The second opens a recording directly without a browser, simulator or datasets.
+The gzip JSON file (`mt.replay.v1`) contains evaluation truth. Keep it local.
+
+- For the detailed local USD scene replace `--warehouse` with
+  `--warehouse scenarios/warehouse/fleet.json`. The worker needs the asset
+  library. The default scenario uses procedural geometry.
+- With Isaac, `--desktop` automatically captures 1280×720 JPEGs at the start of
+  each sampled window (10 images per simulated second by default). For unattended
+  capture use `--warehouse --physics isaac --camera --record a03.mtr`.
+  Rendering adds GPU, transfer and memory costs. Images stay out of the JSONL.
+- Switch **2D 지도** and **Isaac Sim** without changing time, speed, pair or
+  policy. The camera always follows forklift 1. Full-plan mode uses the map.
+- Use `--warehouse --desktop` for a map-only preview. The optional HTML
+  dashboard also supports `--camera` with Isaac.
+
 ## First run
 
 ```bat

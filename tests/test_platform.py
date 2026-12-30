@@ -129,6 +129,63 @@ class Experiments(unittest.TestCase):
         for frame, step in zip(frames,rows[1:-1],strict=True):
             self.assertEqual(frame["results"],step["results"])
             self.assertEqual(frame["k"],step["step_id"])
+            self.assertNotIn("jpeg",frame)
+
+    def test_camera_arguments(self):
+        import io
+        from contextlib import redirect_stderr
+        from main import arguments
+        for missing in (["--warehouse"], ["--physics","isaac"], ["--dashboard","unused.html"]):
+            flags = ["--warehouse","--physics","isaac","--dashboard","unused.html","--camera"]
+            for arg in missing:
+                flags.remove(arg)
+            with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                arguments(flags)
+
+    @unittest.skipUnless(os.environ.get("MT_TEST_ENGINES")=="1", "use --engines")
+    def test_warehouse_camera(self):
+        import base64, io
+        from unittest.mock import patch
+        from main import arguments
+        from warehouse.study import settings, DEFAULT, experiment
+        cfg = settings(DEFAULT)
+        cfg.update(seconds=1)
+        flags = ["--warehouse","--physics","isaac","--dashboard","unused.html"]
+        trace = io.BytesIO()
+        with patch("warehouse.studio.export") as export:
+            baseline = experiment(cfg,arguments(flags))
+            camera = experiment(cfg,arguments(flags+["--camera"]),trace)
+        for key in ("path_sha256","decisions_sha256","runs"):
+            self.assertEqual(baseline[key],camera[key])
+        frames = export.call_args.args[1]["frames"]
+        self.assertEqual(len(frames),10)
+        self.assertNotIn(b'"jpeg"',trace.getvalue())
+        for k, frame in enumerate(frames):
+            self.assertEqual({p["tick"] for p in frame["poses"]},{k*6})
+            image = base64.b64decode(frame["jpeg"],validate=True)
+            self.assertTrue(image.startswith(b"\xff\xd8") and image.endswith(b"\xff\xd9"))
+        self.assertNotEqual(frames[0]["jpeg"],frames[-1]["jpeg"])
+        from warehouse.desktop import QApplication, Viewer
+        app = QApplication.instance() or QApplication(["test", "-platform", "offscreen"])
+        viewer = Viewer(export.call_args.args[1])
+        try:
+            viewer.slider.setValue(4)
+            values = [m.text() for m in viewer.metrics]
+            viewer.render.click()
+            self.assertEqual(viewer.viewport.image.width(),1280)
+            self.assertEqual(viewer.viewport.image.height(),720)
+            self.assertEqual(viewer.viewport.image_key,4)
+            self.assertEqual([m.text() for m in viewer.metrics],values)
+            viewer.slider.setValue(8)
+            self.assertEqual(viewer.viewport.image_key,8)
+            viewer.flat.click()
+            self.assertIsNone(viewer.viewport.image)
+            self.assertEqual(viewer.slider.value(),8)
+            viewer.whole.click()
+            self.assertFalse(viewer.render.isEnabled())
+        finally:
+            viewer.close()
+            app.processEvents()
 
     def test_ports(self):
         from warehouse.medium import resolve

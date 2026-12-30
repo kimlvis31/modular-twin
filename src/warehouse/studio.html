@@ -12,7 +12,13 @@ button{cursor:pointer;font-weight:600}button:hover{border-color:var(--green)}.pr
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.spread{justify-content:space-between}
 .panel{border:1px solid var(--line);background:white;border-radius:12px;padding:16px;min-width:0}
 .grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(300px,1fr);gap:16px;margin:18px 0}
-#map{display:block;width:100%;height:clamp(320px,49vh,650px);border-radius:8px;margin:12px 0;background:#142f3e}
+#views{border-radius:8px;background:#eef3f5;padding:3px;gap:2px}
+#views button{background:transparent;border:0;padding:6px 11px;color:var(--muted)}
+#views button[aria-pressed=true]{background:#102e3c;color:white}
+#views button:disabled{opacity:.55;cursor:default}
+#camera{object-fit:contain}
+[hidden]{display:none!important}
+#map,#camera{display:block;width:100%;height:clamp(320px,49vh,650px);border-radius:8px;margin:12px 0;background:#142f3e}
 input[type=range]{accent-color:var(--green);flex:1;min-width:100px}#time{font:600 16px monospace}
 .metrics{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);border:1px solid var(--line);border-radius:8px;overflow:hidden;margin:14px 0}
 .metrics div{padding:12px;background:#f8fbfb}strong{display:block;font-size:21px;font-variant-numeric:tabular-nums}
@@ -30,8 +36,14 @@ textarea{width:100%;height:45vh;background:#f1f5f6;border:1px solid var(--line);
 <div class="row spread"><div><h1>A03 · 식품 환적장</h1><p id="subtitle"></p></div>
 <div class="row"><select id="choose" aria-label="비교 조건"></select><button id="open">시나리오 편집</button></div></div>
 <section class="grid"><div class="panel">
-<div class="row spread"><h2>물류 동선</h2><div class="row"><button id="scope">차량 확대</button><button id="whole">운반 계획 전체</button></div></div>
+<div class="row spread"><h2>물류 동선</h2><div class="row">
+<div class="row" role="group" aria-label="재생 화면" id="views" hidden>
+<button id="flat" aria-pressed="true">2D 지도</button>
+<button id="render" aria-pressed="false">Isaac Sim</button>
+</div>
+<button id="scope">차량 확대</button><button id="whole">운반 계획 전체</button></div></div>
 <canvas id="map" aria-label="창고 평면과 이동체 위치"></canvas>
+<img id="camera" hidden alt="Isaac Sim에서 촬영한 지게차 1 추적 영상">
 <div class="row"><button id="play" class="primary">▶ 재생</button><input id="slider" type="range" min="0" value="0" aria-label="재생 시각"><span id="time"></span><select id="speed" aria-label="재생 속도"><option>1×</option><option>0.25×</option><option>4×</option><option>30×</option></select></div>
 <p style="margin-top:10px" id="caption"></p></div>
 <div class="panel"><div class="row spread"><h2>관측과 판단</h2><span id="risk"></span></div>
@@ -77,10 +89,17 @@ function planned(track,t){
  let j=track.findIndex(a=>a[0]>t);if(j<0)return track.at(-1).slice(1);if(j==0)return track[0].slice(1);
  let a=track[j-1],b=track[j];return [1,2].map(i=>a[i]+(b[i]-a[i])*(t-a[0])/(b[0]-a[0]))
 }
-function draw(){
- let f=F[idx], t=full?moment:f.t, n=+$("pair").value, pair=f.results[label].decisions[n],
-  points=full?Object.fromEntries(names.map(k=>[k,planned(S.tracks[k],t)])):Object.fromEntries(f.poses.map(p=>[p.body_id,p.p_m])),
-  a=points[pair.pair[0]],b=points[pair.pair[1]], [g,w,h]=canvas("map");
+let rendered=false, failed=false;
+const camera=$("camera");
+$("views").hidden=!F.some(f=>f.jpeg);
+$("flat").onclick=()=>{rendered=false;draw()};
+$("render").onclick=()=>{rendered=true;draw()};
+camera.onerror=()=>{
+ if(camera.hidden)return;
+ failed=true;draw()
+};
+function drawMap(points,a,b,cargo,pair){
+ let [g,w,h]=canvas("map");
  let s=Math.min((w-40)/97.9,(h-50)/68.2)*(zoom?3.7:1);
  g.translate(w/2-(zoom?a[0]:48.95)*s,h/2+(zoom?a[1]:34.1)*s);
  const rect=(x,y,dx,dy,col)=>{g.fillStyle=col;g.fillRect((x-dx/2)*s,-(y+dy/2)*s,dx*s,dy*s)};
@@ -98,14 +117,6 @@ function draw(){
   path(track.map(p=>p.slice(1)),key.startsWith("worker")?"#71d5fa99":"#ffa850aa",2,[6,4])
  }
  for(let screen of C.screens)rect((screen[0]+screen[3])/2,(screen[1]+screen[4])/2,screen[3]-screen[0],screen[4]-screen[1],"#c092a9aa");
- let cargo={};
- for(let [i,e] of S.events.entries()){
-  let status=t<e.requested_s?"요청 전":t<e.start_s?"대기":t<e.picked_s?"접근":t<e.dropped_s?"운반":"인계 완료";
-  jobs[i].lastChild.textContent=status;
-  if(t>=e.dropped_s)cargo[e.cargo]=e.leg=="in"?e.to_m:null;
-  else if(t>=e.picked_s)cargo[e.cargo]=points[e.truck];
-  else if(e.leg=="in"&&t>=e.requested_s)cargo[e.cargo]=e.from_m;
- }
  for(let p of Object.values(cargo))if(p)rect(...p.slice(0,2),1,1,"#d6adff");
  if(!full)path([a,b],pair.risk=="high"?"#ff765e":"#c1f4da",2,[3,4]);
  for(let [k,p] of Object.entries(points)){
@@ -115,8 +126,34 @@ function draw(){
   g.font="bold 12px sans-serif";let txt=name(k),yy=y+(veh?-16:24);
   g.strokeStyle="#102938";g.lineWidth=4;g.strokeText(txt,x+6,yy);g.fillStyle="#fafafa";g.fillText(txt,x+6,yy)
  }
+}
+function draw(){
+ let f=F[idx], t=full?moment:f.t, n=+$("pair").value, pair=f.results[label].decisions[n],
+  points=full?Object.fromEntries(names.map(k=>[k,planned(S.tracks[k],t)])):Object.fromEntries(f.poses.map(p=>[p.body_id,p.p_m])),
+  a=points[pair.pair[0]],b=points[pair.pair[1]];
+ const video=rendered&&!full&&!failed&&!!f.jpeg;
+ $("render").disabled=full||failed||!f.jpeg;
+ $("render").title=full?"실험 기록에서만 볼 수 있습니다":failed?"영상을 불러올 수 없습니다":"지게차 1 추적";
+ $("render").setAttribute("aria-pressed",String(video));
+ $("flat").setAttribute("aria-pressed",String(!video));
+ $("scope").hidden=$("map").hidden=video;
+ camera.hidden=!video;
+ if(video&&camera.dataset.frame!==String(idx)){
+  camera.dataset.frame=String(idx);
+  camera.src="data:image/jpeg;base64,"+f.jpeg
+ }
+ let cargo={};
+ for(let [i,e] of S.events.entries()){
+  let status=t<e.requested_s?"요청 전":t<e.start_s?"대기":t<e.picked_s?"접근":t<e.dropped_s?"운반":"인계 완료";
+  jobs[i].lastChild.textContent=status;
+  if(t>=e.dropped_s)cargo[e.cargo]=e.leg=="in"?e.to_m:null;
+  else if(t>=e.picked_s)cargo[e.cargo]=points[e.truck];
+  else if(e.leg=="in"&&t>=e.requested_s)cargo[e.cargo]=e.from_m;
+ }
+ if(!video)drawMap(points,a,b,cargo,pair);
  $('time').textContent=t.toFixed(2)+" s";$("slider").value=full?t:idx;
- $("caption").textContent=full?"운반 계획 · 요청 시각을 유지한 경로 보간 · 측정 데이터 없음":"기록 재생 · 주황 지게차 / 하늘색 작업자 / 보라색 화물 · 점선은 계획 경로";
+ $("caption").textContent=full?"운반 계획 · 요청 시각을 유지한 경로 보간 · 측정 데이터 없음":
+  video?"Isaac Sim · 지게차 1 추적 카메라":failed?"영상을 불러올 수 없어 2D 지도로 표시합니다":"기록 재생 · 주황 지게차 / 하늘색 작업자 / 보라색 화물 · 점선은 계획 경로";
  $('status').textContent=S.events.filter(e=>t>=e.dropped_s).length+" / "+S.events.length+"건 인계";
  let r=Q.runs[label];
  $('risk').textContent=full?"계획":({high:"근접",low:"일반",medium:"주의",unknown:"미관측"}[pair.risk]);
