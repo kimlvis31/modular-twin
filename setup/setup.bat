@@ -1,7 +1,7 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
 for %%D in ("%~dp0..") do set "ROOT=%%~fD"
-set "BOOTSTRAP=%~dp0bootstrap.py"
+set "SETUP_SCRIPT=%~dp0setup.py"
 set "TOOLS=%ROOT%\.tools"
 set "INSTALLED="
 set "UV=%TOOLS%\uv\bin\uv.exe"
@@ -60,14 +60,14 @@ set "INSTALLED=1"
 goto find_local
 
 :launcher
-py -3.12 -I "%BOOTSTRAP%"
+py -3.12 -I "%SETUP_SCRIPT%"
 exit /b %errorlevel%
 
 :failed
 exit /b 1
 
 :run
-"%PY%" -I "%BOOTSTRAP%"
+"%PY%" -I "%SETUP_SCRIPT%"
 exit /b %errorlevel%
 
 :download_uv

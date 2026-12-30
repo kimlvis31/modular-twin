@@ -20,17 +20,17 @@ if [ -e "$root/.venv" ] || [ -L "$root/.venv" ]; then
         echo "Existing .venv is incomplete or for another OS. Check it before retrying." >&2
         exit 1
     fi
-    exec "$root/.venv/bin/python" -I "$here/bootstrap.py"
+    exec "$root/.venv/bin/python" -I "$here/setup.py"
 fi
 if [ -n "${MODULAR_TWIN_PYTHON:-}" ]; then
-    exec "$MODULAR_TWIN_PYTHON" -I "$here/bootstrap.py"
+    exec "$MODULAR_TWIN_PYTHON" -I "$here/setup.py"
 fi
 
 try_python() {
     for python in "$@"; do
         if command -v "$python" >/dev/null 2>&1 && \
            "$python" -I -c 'import sys, venv, ensurepip; sys.exit(sys.version_info[:2] != (3, 12) or sys.maxsize <= 2**32)' 2>/dev/null; then
-            exec "$python" -I "$here/bootstrap.py"
+            exec "$python" -I "$here/setup.py"
         fi
     done
 }
