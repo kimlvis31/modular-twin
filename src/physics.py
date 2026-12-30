@@ -1,0 +1,94 @@
+"""Manage one local child or one mutually authenticated remote connection."""
+
+from contextlib import contextmanager
+import math
+import os
+from pathlib import Path
+import secrets
+import socket
+import ssl
+import subprocess
+import sys
+
+from physics_worker import SCENE, SCENE_HASH, VERSIONS
+from twin_wire import Client, boundary, check, read_exact
+
+
+@contextmanager
+def connection(engine, remote=None):
+    if remote:
+        host, port = remote
+        ctx = ssl.create_default_context(cafile=os.environ["MT_CA"])
+        ctx.load_cert_chain(os.environ["MT_CERT"], os.environ["MT_KEY"])
+        with socket.create_connection((host, port), timeout=30) as raw:
+            with ctx.wrap_socket(raw, server_hostname=host) as sock:
+                yield sock
+        return
+
+    python = sys.executable
+    if engine == "isaac":
+        python = str(Path(os.environ.get("ISAAC_ROOT", r"C:\isaacsim")) /
+                     ("python.bat" if os.name == "nt" else "python.sh"))
+        check(Path(python).is_file(), "Set ISAAC_ROOT to a standalone Isaac Sim installation")
+    token = secrets.token_bytes(32)
+    with socket.create_server(("127.0.0.1", 0)) as listener:
+        listener.settimeout(30)
+        args = [python, "-B", "physics_worker.py", "--engine", engine,
+                "--connect", str(listener.getsockname()[1])]
+        proc = subprocess.Popen(args, stdin=subprocess.PIPE, cwd=Path(__file__).parent,
+                                stdout=subprocess.DEVNULL, env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
+        try:
+            proc.stdin.write(token)
+            proc.stdin.close()
+            peer, _ = listener.accept()
+            with peer:
+                peer.settimeout(10)
+                check(secrets.compare_digest(read_exact(peer, 32), token), "Worker authentication")
+                yield peer
+        finally:
+            try:
+                proc.wait(timeout=45)
+            except subprocess.TimeoutExpired:
+                proc.terminate()
+                proc.wait(timeout=10)
+        check(proc.returncode == 0, f"Worker exit {proc.returncode}")
+
+
+class Physics:
+    def __init__(self, sock, run, worker, cfg, engine, manifest):
+        self.rpc = Client(sock, run, worker)
+        self.n = cfg["clock"]["ticks_per_window"]
+        self.hz = cfg["clock"]["physics_hz"]
+        sock.settimeout(240)
+        ready = self.rpc.call("open", payload=dict(
+            manifest_id=manifest, scene_sha256=SCENE_HASH, engine=engine, engine_version=VERSIONS[engine],
+            physics_hz=self.hz, ticks_per_window=self.n, frame=cfg["frame"], seed=cfg["seed"],
+            config={"scene_id": cfg["profile"]["scene_id"]}))
+        self.base = ready["base_tick"]
+        check(ready["manifest_id"] == manifest and type(self.base) is int and self.base >= 0, "Handshake")
+        sock.settimeout(15)
+        self.last = None
+
+    def on_boundary(self, context):
+        self.interval = tuple(context[k] for k in ("step_id", "t0_ns", "t1_ns"))
+
+    def step(self, inputs):
+        result = self.rpc.call("advance", self.interval, {"ticks": self.n, "commands": []})
+        start = self.interval[0] * self.n
+        check(result["end_tick"] == self.base + start + self.n, "Engine step")
+        rows = result["poses"]
+        expected = [(i, name) for i in range(start, start + self.n + 1) for name in SCENE]
+        check([(r["tick"], r["body_id"]) for r in rows] == expected, "Pose sequence")
+        for r in rows:
+            check(r["time_ns"] == boundary(r["tick"], self.hz) and len(r["p_m"]) == 3
+                  and len(r["q_wxyz"]) == 4 and abs(math.hypot(*r["q_wxyz"]) - 1) < 1e-5, "Pose")
+        if self.last is not None:
+            check(self.last == rows[:len(SCENE)], "Inconsistent endpoint")
+        self.last = rows[-len(SCENE):]
+        return {"poses": rows}
+
+    def commit(self):
+        self.rpc.call("commit", self.interval)
+
+    def close(self):
+        self.rpc.call("close")

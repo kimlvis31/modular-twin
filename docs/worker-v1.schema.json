@@ -1,0 +1,126 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Modular Twin worker frame v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["protocol","run_id","worker_id","op","step_id","t0_ns","t1_ns","schema_id","payload"],
+  "properties": {
+    "protocol": {"const":"mt.worker.v1"},
+    "run_id": {"type":"string","pattern":"^[A-Za-z][A-Za-z0-9_.-]{0,95}$"},
+    "worker_id": {"type":"string","pattern":"^[A-Za-z][A-Za-z0-9_.-]{0,95}$"},
+    "op": {
+      "enum": ["open","ready","advance","result","commit","committed","close","closed","error"]
+    },
+    "step_id": {
+      "oneOf": [{"type":"integer","minimum":0,"maximum":9223372036854775807},{"type":"null"}]
+    },
+    "t0_ns": {
+      "oneOf": [{"type":"integer","minimum":0,"maximum":9223372036854775807},{"type":"null"}]
+    },
+    "t1_ns": {
+      "oneOf": [{"type":"integer","minimum":0,"maximum":9223372036854775807},{"type":"null"}]
+    },
+    "schema_id": {"type":"string","pattern":"^[A-Za-z][A-Za-z0-9_.-]{0,95}$"},
+    "payload": {"type":"object"}
+  },
+  "allOf": [
+    {
+      "if": {"properties":{"op":{"enum":["open"]}}},
+      "then": {
+        "properties": {
+          "step_id": {"type":"null"},
+          "t0_ns": {"type":"null"},
+          "t1_ns": {"type":"null"},
+          "schema_id": {"const":"mt.open.v1"},
+          "payload": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["manifest_id","scene_sha256","engine","engine_version","physics_hz","ticks_per_window","frame","seed","config"],
+            "properties": {
+              "manifest_id": {"type":"string","pattern":"^[A-Za-z][A-Za-z0-9_.-]{0,95}$"},
+              "scene_sha256": {"type":"string","pattern":"^[a-f0-9]{64}$"},
+              "engine": {"type":"string","pattern":"^[A-Za-z][A-Za-z0-9_.-]{0,95}$"},
+              "engine_version": {"type":"string","minLength":1},
+              "physics_hz": {"type":"integer","minimum":1,"maximum":9223372036854775807},
+              "ticks_per_window": {"type":"integer","minimum":1,"maximum":9223372036854775807},
+              "frame": {"type":"object"},
+              "seed": {"type":"integer","minimum":0,"maximum":9223372036854775807},
+              "config": {"type":"object"}
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {"properties":{"op":{"enum":["ready"]}}},
+      "then": {
+        "properties": {
+          "step_id": {"type":"null"},
+          "t0_ns": {"type":"null"},
+          "t1_ns": {"type":"null"},
+          "schema_id": {"const":"mt.ready.v1"},
+          "payload": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["manifest_id","base_tick"],
+            "properties": {
+              "manifest_id": {"type":"string","pattern":"^[A-Za-z][A-Za-z0-9_.-]{0,95}$"},
+              "base_tick": {"type":"integer","minimum":0,"maximum":9223372036854775807}
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {"properties":{"op":{"enum":["advance","result"]}}},
+      "then": {
+        "properties": {
+          "step_id": {"type":"integer","minimum":0,"maximum":9223372036854775807},
+          "t0_ns": {"type":"integer","minimum":0,"maximum":9223372036854775807},
+          "t1_ns": {"type":"integer","minimum":1,"maximum":9223372036854775807}
+        }
+      }
+    },
+    {
+      "if": {"properties":{"op":{"enum":["commit","committed"]}}},
+      "then": {
+        "properties": {
+          "step_id": {"type":"integer","minimum":0,"maximum":9223372036854775807},
+          "t0_ns": {"type":"integer","minimum":0,"maximum":9223372036854775807},
+          "t1_ns": {"type":"integer","minimum":1,"maximum":9223372036854775807},
+          "schema_id": {"const":"mt.empty.v1"},
+          "payload": {"type":"object","additionalProperties":false,"required":[],"properties":{}}
+        }
+      }
+    },
+    {
+      "if": {"properties":{"op":{"enum":["close","closed"]}}},
+      "then": {
+        "properties": {
+          "step_id": {"type":"null"},
+          "t0_ns": {"type":"null"},
+          "t1_ns": {"type":"null"},
+          "schema_id": {"const":"mt.empty.v1"},
+          "payload": {"type":"object","additionalProperties":false,"required":[],"properties":{}}
+        }
+      }
+    },
+    {
+      "if": {"properties":{"op":{"enum":["error"]}}},
+      "then": {
+        "properties": {
+          "schema_id": {"const":"mt.error.v1"},
+          "payload": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["code","detail"],
+            "properties": {
+              "code": {"type":"string","pattern":"^[A-Za-z][A-Za-z0-9_.-]{0,95}$"},
+              "detail": {"type":"string","maxLength":512}
+            }
+          }
+        }
+      }
+    }
+  ]
+}

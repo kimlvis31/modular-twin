@@ -1,8 +1,8 @@
 {
   "id": "p3",
   "name": "Adaptive sensing control",
-  "version": "0.1.0",
-  "status": "scaffold",
+  "version": "0.2.0",
+  "status": "baseline",
   "inputs": {
     "states": "tracking.states.v1",
     "risks": "safety.pair_risks.v1",

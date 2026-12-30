@@ -1,0 +1,202 @@
+{
+  "format": "mt.scenario.v1",
+  "id": "forklift_worker",
+  "seed": 31,
+  "clock": {
+    "physics_hz": 60,
+    "ticks_per_window": 1,
+    "windows": 120
+  },
+  "frame": {
+    "id": "map",
+    "up": "+Z",
+    "handedness": "right",
+    "length": "m",
+    "angle": "rad",
+    "quaternion": "wxyz"
+  },
+  "executors": {
+    "core": {
+      "mode": "inline"
+    },
+    "sim": {
+      "mode": "local",
+      "service": "physics",
+      "transport": "loopback_tcp"
+    }
+  },
+  "nodes": {
+    "estimate": {
+      "module": "p1",
+      "executor": "core",
+      "phase": "decide",
+      "inputs": {
+        "observations": {
+          "from": "radio.observations",
+          "delivery": "inbox"
+        }
+      },
+      "config": {
+        "radios": [
+          "rf",
+          "rw"
+        ],
+        "bodies": [
+          "forklift",
+          "worker"
+        ]
+      }
+    },
+    "risk": {
+      "module": "p2",
+      "executor": "core",
+      "phase": "decide",
+      "inputs": {
+        "states": {
+          "from": "estimate.states",
+          "delivery": "now"
+        }
+      },
+      "config": {
+        "bodies": [
+          "forklift",
+          "worker"
+        ],
+        "threshold_m": 2.3
+      }
+    },
+    "policy": {
+      "module": "p3",
+      "executor": "core",
+      "phase": "decide",
+      "inputs": {
+        "states": {
+          "from": "estimate.states",
+          "delivery": "now"
+        },
+        "risks": {
+          "from": "risk.risks",
+          "delivery": "now"
+        },
+        "resources": {
+          "from": "radio.resources",
+          "delivery": "latest"
+        }
+      },
+      "config": {
+        "radios": [
+          "rf",
+          "rw"
+        ],
+        "policy": "adaptive"
+      }
+    },
+    "allocate": {
+      "service": "allocator",
+      "executor": "core",
+      "phase": "decide",
+      "inputs": {
+        "requests": {
+          "from": "policy.requests",
+          "delivery": "now",
+          "schema": "uwb.sensing_requests.v1"
+        }
+      },
+      "outputs": {
+        "grants": "uwb.grants.v1"
+      }
+    },
+    "world": {
+      "service": "physics",
+      "executor": "sim",
+      "phase": "advance",
+      "inputs": {},
+      "outputs": {
+        "poses": "world.poses.v1"
+      }
+    },
+    "radio": {
+      "service": "uwb",
+      "executor": "core",
+      "phase": "advance",
+      "inputs": {
+        "poses": {
+          "from": "world.poses",
+          "delivery": "now",
+          "schema": "world.poses.v1"
+        },
+        "grants": {
+          "from": "allocate.grants",
+          "delivery": "now",
+          "schema": "uwb.grants.v1"
+        }
+      },
+      "outputs": {
+        "observations": "uwb.observations.v1",
+        "resources": "uwb.resources.v1"
+      }
+    },
+    "score": {
+      "service": "evaluation",
+      "executor": "core",
+      "phase": "observe",
+      "inputs": {
+        "poses": {
+          "from": "world.poses",
+          "delivery": "now",
+          "schema": "world.poses.v1"
+        },
+        "states": {
+          "from": "estimate.states",
+          "delivery": "now",
+          "schema": "tracking.states.v1"
+        },
+        "risks": {
+          "from": "risk.risks",
+          "delivery": "now",
+          "schema": "safety.pair_risks.v1"
+        },
+        "grants": {
+          "from": "allocate.grants",
+          "delivery": "now",
+          "schema": "uwb.grants.v1"
+        }
+      },
+      "outputs": {}
+    }
+  },
+  "initial": {
+    "radio.resources": {
+      "as_of_ns": 0,
+      "remaining_slots": 1
+    },
+    "allocate.grants": [
+      {
+        "grant_id": "g0",
+        "request_id": "bootstrap",
+        "pair": [
+          "rf",
+          "rw"
+        ],
+        "effective_ns": 0,
+        "start_ns": 4000000,
+        "expires_ns": 14000000
+      }
+    ]
+  },
+  "profile": {
+    "scene_id": "crossing",
+    "radios": {
+      "rf": {
+        "body_id": "forklift",
+        "mount_id": "front"
+      },
+      "rw": {
+        "body_id": "worker",
+        "mount_id": "tag"
+      }
+    },
+    "request_lead_windows": 1,
+    "slots_per_window": 1
+  }
+}

@@ -1,30 +1,150 @@
-"""Modular Twin entry point."""
+"""Controller CLI. The default invocation only checks the project environment."""
 
+import argparse
+from contextlib import nullcontext
+from copy import deepcopy
+import json
+import hashlib
 from pathlib import Path
 import platform
 import sys
+import uuid
+
+from module_registry import discover
+from physics import Physics, connection
+from physics_worker import SCENE_HASH, VERSIONS
+from ranging import ranging
+from twin_core import run
+from twin_wire import check, digest, encode, unique
+from uwb_profile import Allocator, Evaluation, Radio, SCHEMAS, compile_profile
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def arguments(argv=None):
+    p = argparse.ArgumentParser()
+    action = p.add_mutually_exclusive_group()
+    action.add_argument("--list-modules", action="store_true")
+    action.add_argument("--simulate", action="store_true")
+    action.add_argument("--compare", action="store_true", help="run fixed then adaptive")
+    p.add_argument("--scenario", type=Path, default=ROOT / "docs/uwb.scenario.json")
+    p.add_argument("--physics", choices=VERSIONS, default="linear")
+    p.add_argument("--radio", choices=["geometry", "matlab"], default="geometry")
+    p.add_argument("--channel", choices=["ideal", "los", "nlos"], default="ideal")
+    p.add_argument("--receiver", choices=["peak", "early"], default="peak")
+    p.add_argument("--policy", choices=["adaptive", "fixed"])
+    p.add_argument("--delay-ms", type=int, default=5)
+    p.add_argument("--drop-every", type=int, default=0)
+    p.add_argument("--remote", metavar="HOST")
+    p.add_argument("--port", type=int, default=5607)
+    p.add_argument("--trace", type=Path, help="create a new evaluation-only JSONL file")
+    args = p.parse_args(argv)
+    if args.delay_ms < 0 or args.drop_every < 0 or (args.policy and args.compare):
+        p.error("Use nonnegative delay/drop values and only one policy selection")
+    return args
+
+
+def manifest(cfg, args):
+    files = {}
+    for folder in ("src", "modules"):
+        for f in sorted((ROOT / folder).rglob("*")):
+            if f.suffix in (".py", ".json", ".m"):
+                files[f.relative_to(ROOT).as_posix()] = hashlib.sha256(f.read_bytes()).hexdigest()
+    return dict(scenario=cfg, code=files, scene=SCENE_HASH, python=platform.python_version(),
+                physics=args.physics, version=VERSIONS[args.physics], radio=args.radio,
+                channel=args.channel, receiver=args.receiver, delay_ms=args.delay_ms, drop_every=args.drop_every)
+
+
+def episode(cfg, plan, args, measure, write, keep=False):
+    rid = "r" + uuid.uuid4().hex
+    meta = manifest(cfg, args)
+    mid = "m" + digest(meta)
+    write(dict(kind="open", run_id=rid, manifest_id=mid, manifest=meta))
+    alloc = Allocator(cfg["initial"]["allocate.grants"])
+    radio = Radio(cfg, measure, args.delay_ms * 1_000_000, args.drop_every)
+    score = Evaluation()
+    history, granted, ranges = [], [], []
+    delivered = 0
+
+    def emit(record):
+        nonlocal delivered
+        reports = record["delivered"]["estimate.observations"]
+        delivered += len(reports)
+        ranges.extend(r["range_m"] for r in reports if r["status"] == "ok")
+        if record["outputs"]["allocate.grants"]:
+            granted.append(record["step_id"])
+            record["exchange"] = radio.events[-1]
+        if keep:
+            history.append(record)
+        write(dict(kind="step", **record))
+
+    worker = cfg["nodes"]["world"]["executor"]
+    remote = (args.remote, args.port) if args.remote else None
+    with connection(args.physics, remote) as sock:
+        world = Physics(sock, rid, worker, cfg, args.physics, mid)
+        pending = run(cfg, plan, SCHEMAS,
+                      dict(world=world, allocate=alloc, radio=radio, score=score), rid, emit)
+    summary = dict(run_id=rid, policy=cfg["nodes"]["policy"]["config"]["policy"],
+                   steps=len(score.positions), base_tick=world.base, grants=granted,
+                   delivered=delivered, min_range_m=min(ranges, default=None),
+                   max_range_m=max(ranges, default=None), lost=sum(e["status"] == "lost" for e in radio.events),
+                   overruns=sum(e["status"] == "overrun" for e in radio.events),
+                   airtime_ns=sum(e["airtime_ns"] for e in radio.events),
+                   pending_reports=pending["estimate.observations"],
+                   pending_requests=[r["request_id"] for r in alloc.pending],
+                   expired=alloc.expired, retries=world.rpc.retries)
+    write(dict(kind="close", **summary))
+    print(json.dumps(summary), flush=True)
+    return summary, history, score.positions
+
+
+def execute(args, keep=False):
+    cfg = json.loads(args.scenario.read_text(encoding="utf8"), object_pairs_hook=unique)
+    if args.remote:
+        cfg["executors"]["sim"].update(mode="remote", transport="mtls_tcp")
+    sim = cfg["executors"]["sim"]
+    check((sim["mode"], sim["transport"]) == (("remote", "mtls_tcp") if args.remote
+          else ("local", "loopback_tcp")), "Executor settings do not match deployment")
+    policies = ["fixed", "adaptive"] if args.compare else [args.policy or cfg["nodes"]["policy"]["config"]["policy"]]
+    plans = []
+    for policy in policies:
+        variant = deepcopy(cfg)
+        variant["nodes"]["policy"]["config"]["policy"] = policy
+        plans.append((variant, compile_profile(variant)))
+    runs = []
+    with (args.trace.open("xb") if args.trace else nullcontext()) as trace:
+        def write(row):
+            if trace:
+                trace.write(encode(row) + b"\n")
+        with ranging(args.radio, args.channel, args.receiver) as measure:
+            for scenario, plan in plans:
+                runs.append(episode(scenario, plan, args, measure, write, keep))
+    if args.compare:
+        delta = max(abs(x-y) for a, b in zip(runs[0][2], runs[1][2], strict=True)
+                    for p, q in zip(a, b, strict=True) for x, y in zip(p, q, strict=True))
+        print(f"Maximum path difference: {delta:.9g} m", flush=True)
+        check(delta <= .002, "Policy trajectories differ")
+    return runs
 
 
 def main():
-    env = Path(__file__).resolve().parents[1] / ".venv"
+    env = ROOT / ".venv"
     if sys.prefix == sys.base_prefix or Path(sys.prefix).resolve() != env.resolve():
         sys.exit("Use run.bat or ./run.sh to start Modular Twin in its project environment.")
     if sys.version_info[:2] != (3, 12) or sys.maxsize <= 2**32:
         sys.exit("Modular Twin requires 64-bit Python 3.12. Check your .venv.")
-
     print(f"Modular Twin | Python {platform.python_version()} (64-bit)")
     print(f"Interpreter: {sys.executable}")
-
-    if "--list-modules" in sys.argv[1:]:
-        from module_registry import discover
-
-        try:
-            modules = discover()
-        except ValueError as error:
-            sys.exit(str(error))
-        for module_id, spec in modules.items():
-            info = spec.metadata
-            print(f"{module_id}  {info['name']}  {info['version']}  [{info['status']}]")
+    args = arguments()
+    try:
+        if args.list_modules:
+            for module_id, spec in discover().items():
+                info = spec.metadata
+                print(f"{module_id}  {info['name']}  {info['version']}  [{info['status']}]")
+        elif args.simulate or args.compare:
+            execute(args)
+    except (ValueError, OSError, RuntimeError, KeyError, ImportError) as error:
+        sys.exit(f"Run failed: {error}")
 
 
 if __name__ == "__main__":

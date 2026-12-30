@@ -31,8 +31,65 @@ From the repository root, use `.\run.bat` on Windows or `./run.sh` on
 Linux, macOS and Git Bash. Both launch `src/main.py` with the project's
 `.venv` and forward command-line arguments. No activation is needed.
 
-The current entry point checks the environment and prints the Python version
-and interpreter path. It does not start a simulation.
+With no options the launcher checks Python only. To exercise the 120-window
+crossing scenario, choose a backend explicitly or use the linear reference
+worker and geometric range defaults.
+
+```bat
+.\run.bat --compare
+.\run.bat --simulate --physics isaac --radio matlab --channel ideal
+.\run.bat --compare --physics isaac --radio matlab --channel los
+.\run.bat --compare --physics isaac --radio matlab --channel los --receiver early
+.\run.bat --simulate --policy fixed --delay-ms 40 --drop-every 2
+```
+
+`--simulate` runs one episode. `--compare` starts independent fixed and
+adaptive episodes, checks their trajectories and prints both summaries.
+`grants` lists zero-based window indices. `delivered` counts observations
+consumed by the estimator. A last-window request can remain pending.
+Use `--trace PATH` to create a new JSON Lines file in an existing directory.
+It includes private ground truth for evaluation. Never feed the trace into
+a decision module. An absent close record marks an incomplete episode.
+
+The sample uses 60 Hz, one forklift and one worker represented by dynamic
+boxes moving at constant velocity in zero gravity. It tests the feedback
+path without vehicle dynamics, a site map or contact events. Isaac runs
+headless. Set `ISAAC_ROOT` and `MATLAB_ROOT` for non-default installations.
+The Windows defaults are `C:\isaacsim` and `C:\Program Files\MATLAB\R2026b`.
+MATLAB Engine uses one session per command. Industrial channels require
+Communications Toolbox, Signal Processing Toolbox and DSP System Toolbox.
+
+| Radio option | Interpretation |
+| --- | --- |
+| `--radio geometry` | Distance between mounted antennas with ideal timing |
+| `--radio matlab --channel ideal` | Synthetic symmetric DS-TWR with unequal turnaround delays |
+| `--radio matlab --channel los` or `nlos` | Industrial HRP channel, quantized geometric delay and strongest correlation peak |
+
+For the latter two industrial paths a single quasi-static propagation
+estimate is reused for three legs. The receiver knows the waveform.
+Multipath peaks can overestimate range. The default `--receiver peak`
+selects the strongest correlation peak. The exploratory `--receiver early`
+uses the earliest local peak at least 20% as large in the nonnegative
+delay region. This threshold was introduced after the first LOS run
+did not switch periods. Neither receiver is calibrated to hardware.
+The model has no packet decoder,
+clock drift, measured calibration or collision model. Airtime is the
+sum of three nominal frame durations per attempt in waveform mode only.
+The ideal modes omit airtime. No energy estimate is inferred.
+The 5 ms default report delay and optional periodic loss are synthetic.
+One slot opens 4 ms after a boundary. A grant exceeding its slot is
+counted as an overrun. At 60 Hz the pose used is the left boundary sample.
+
+## Verification
+
+```bat
+.\.venv\Scripts\python.exe -B tests\run_tests.py
+.\.venv\Scripts\python.exe -B tests\run_tests.py --engines
+```
+
+The latter also launches the installed products, checks ideal and industrial
+ranges and runs the real two-policy comparison with ideal timing and the exploratory LOS receiver. Waveform runs can take minutes.
+No test requires a remote host.
 
 ## Modules
 
@@ -49,14 +106,20 @@ Calling `discover()[module_id].load()` creates a new instance of the selected
 module and adapter. Load only trusted code. Port connections belong to the
 scenario. The engine does not hard-code a module order or a research topic.
 
-The initial P1, P2 and P3 folders are scaffolds. Their ports are provisional,
-schema IDs are descriptive, and their algorithms raise `NotImplementedError`
-until implemented.
+The example provides replaceable **baselines**. P1 holds a range on a
+one-dimensional radial axis for up to 350 ms. It cannot infer global position.
+P2 labels proximity below 2.3 m as high and absent evidence as unknown.
+P3 requests a slot every 6 windows in fixed mode or every 2 (high) / 9
+(other) windows in adaptive mode. A bootstrap grant starts the loop.
+These settings exercise scheduling only. No safety or energy claim follows.
 
 ## Distributed execution design
 
-**Design only.** The current CLI discovers modules. The coordinator, worker
-transport and simulation loop described below are planned.
+Local execution uses authenticated loopback TCP with the same frame types
+as the remote worker. The remote path requires independently provisioned
+certificates and has not been validated across machines.
+
+[Core v1 specification](docs/core-v1.md) · [Example scenario](docs/uwb.scenario.json) · [Worker message schema](docs/worker-v1.schema.json)
 
 ```mermaid
 flowchart LR
@@ -98,6 +161,24 @@ The remote launcher owns its installation path. Exchange version, scene hash,
 units, coordinate frame and time resolution before a run. Reject mismatches.
 Keep rendering and optional video streaming outside the synchronization barrier.
 
+### Remote deployment
+
+Install the same revision and Isaac Sim version on the workstation.
+Use an authorized interface and a CA dedicated to the two peers. The
+server certificate must identify the host and the controller certificate
+must include the exact DNS subject alternative name passed as `--client-name`.
+Start one worker per episode from the workstation repository root.
+
+```bat
+C:\isaacsim\python.bat -B src\physics_worker.py --engine isaac --listen WORKSTATION_IP --port 5607 --ca CA_FILE --cert SERVER_CERT --key SERVER_KEY --client-name CONTROLLER_DNS
+```
+
+On the controller set `MT_CA`, `MT_CERT` and `MT_KEY` to the CA, client
+certificate and private key file paths outside the repository. Use
+`--simulate --physics isaac --remote WORKSTATION_DNS --port 5607`
+with the desired radio. The worker exits on close or session failure.
+Restart both ends with a new run after a lost connection.
+
 ### Time and failure handling
 
 The coordinator owns integer simulation time in nanoseconds. A run pins
@@ -105,26 +186,26 @@ engine versions, seeds, physics step and synchronization policy. The scenario
 chooses a synchronization window aligned with the physics grid. Faster radio
 events keep their own timestamps within a window.
 
-1. At boundary `t`, deliver reports with `available_at <= t`. Execute due
-   modules in dependency order. Record `measured_at` separately. Queue requests
+1. At boundary `t`, deliver reports with `available_ns <= t`. Execute due
+   modules in dependency order. Record `measured_ns` separately. Queue requests
    only for times at or after their modeled effective time.
 2. Freeze the current requests and advance physics over `[t, t_next)`.
    Obtain timestamped poses at the resolution needed for the scheduled
    exchanges. Use only scene state appropriate to each event time.
 3. Simulate radio exchanges in the same interval. Queue observations for
    delivery at their modeled arrival times. Ground truth stays on the
-   simulation and evaluation paths. If control must react sooner, split the
-   window at a supported boundary or explicitly model the control delay.
+   simulation and evaluation paths. Choose a smaller window before
+   the run if the application needs an earlier response.
 4. Commit `t_next` once every required participant has completed its work.
    Log wall-clock latency separately. A slow PC link must not change UWB
    measurements or simulated packet delays.
 
 Use length-prefixed frames with a protocol version, run ID, step ID, worker ID,
 operation, interval and schema ID. A worker acknowledges each completed step
-and caches its result until commit. Reject stale or mismatched replies.
+and caches its result until commit. Ignore stale replies and fail on conflicts.
 A repeated request for the same step must return the cached result without
 advancing physics twice. On timeout, pause the run. After loss of worker
-state, restore a common checkpoint or restart the episode.
+state, restart the episode with a new run ID and the original seeds.
 
 **Acceptance checks.** Replay one seeded scene on loopback and on the workstation.
 Compare event order, IDs and simulated times exactly, and physical state within
