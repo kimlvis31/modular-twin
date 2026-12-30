@@ -1,23 +1,19 @@
 # modular-twin
 
-The repository root contains the project configuration. Simulation source code
-lives under `src/` and the environment setup scripts live under `setup/`.
+Simulation source code lives in `src/`. Run the setup script for your platform
+from the repository root.
 
-## Setup
-
-Use 64-bit Python 3.12.x with `venv` and `ensurepip`. If you have an older
-project environment built with another Python version, deactivate it and move
-`.venv` aside before running setup. The scripts never replace an existing
-environment or change your system Python.
-
-**Windows (PowerShell or Command Prompt)**
+## Windows (PowerShell or Command Prompt)
 
 ```bat
 .\setup\setup.bat
 .\.venv\Scripts\python.exe --version
 ```
 
-**Linux, macOS, or Git Bash**
+To activate the environment, run `.\.venv\Scripts\Activate.ps1` in PowerShell
+or `.venv\Scripts\activate.bat` in Command Prompt.
+
+## Linux, macOS, or Git Bash
 
 ```sh
 ./setup/setup.sh
@@ -29,11 +25,33 @@ fi
 python --version
 ```
 
-Run these commands from the repository root. To select an interpreter
-explicitly, set `MODULAR_TWIN_PYTHON` to the path of its executable.
-Setup creates or reuses `.venv` and installs dependencies listed in
-`requirements.txt`. Re-run setup when dependencies change.
+## Run
 
-On Windows, use `.\.venv\Scripts\Activate.ps1` in PowerShell or
-`.venv\Scripts\activate.bat` in Command Prompt to activate the environment.
-MATLAB and Isaac Sim are installed separately.
+From the repository root, use `.\run.bat` on Windows or `./run.sh` on
+Linux, macOS and Git Bash. Both launch `src/main.py` with the project's
+`.venv` and forward command-line arguments. No activation is needed.
+
+The current entry point checks the environment and prints the Python version
+and interpreter path. It does not start a simulation.
+
+## What setup does
+
+1. Reuses the project's `.venv` if present. Setup stops if it is incomplete
+   or incompatible. It never replaces an existing environment.
+2. To create a new environment, checks for 64-bit Python 3.12 with `venv`
+   and `ensurepip` in `.tools/python/` and on your machine. To choose a
+   specific interpreter, set `MODULAR_TWIN_PYTHON` to its absolute path.
+3. If no suitable interpreter is found, downloads a checksum-verified
+   [uv 0.14.0](https://github.com/astral-sh/uv/releases/tag/0.14.0) to
+   `.tools/uv/` and installs Python 3.12 in `.tools/python/`. This requires
+   internet access. Setup leaves the system Python, PATH and Windows
+   registry unchanged.
+4. Creates `.venv` if needed and installs packages from `requirements.txt`.
+   Run setup again when dependencies change.
+
+The automatic download supports x86-64 and ARM64. Windows uses PowerShell,
+including when launched from Git Bash. Linux and macOS need `curl`, `tar`
+and either `sha256sum` or `shasum`.
+
+Git ignores both `.tools/` and `.venv/`. Keep `.tools/python/` in place
+while the environment uses it. MATLAB and Isaac Sim are installed separately.
