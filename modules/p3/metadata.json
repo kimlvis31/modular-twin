@@ -1,0 +1,14 @@
+{
+  "id": "p3",
+  "name": "Adaptive sensing control",
+  "version": "0.1.0",
+  "status": "scaffold",
+  "inputs": {
+    "states": "tracking.states.v1",
+    "risks": "safety.pair_risks.v1",
+    "resources": "uwb.resources.v1"
+  },
+  "outputs": {
+    "requests": "uwb.sensing_requests.v1"
+  }
+}

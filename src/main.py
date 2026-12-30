@@ -15,6 +15,17 @@ def main():
     print(f"Modular Twin | Python {platform.python_version()} (64-bit)")
     print(f"Interpreter: {sys.executable}")
 
+    if "--list-modules" in sys.argv[1:]:
+        from module_registry import discover
+
+        try:
+            modules = discover()
+        except ValueError as error:
+            sys.exit(str(error))
+        for module_id, spec in modules.items():
+            info = spec.metadata
+            print(f"{module_id}  {info['name']}  {info['version']}  [{info['status']}]")
+
 
 if __name__ == "__main__":
     main()

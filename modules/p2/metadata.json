@@ -1,0 +1,12 @@
+{
+  "id": "p2",
+  "name": "Collision risk prediction",
+  "version": "0.1.0",
+  "status": "scaffold",
+  "inputs": {
+    "states": "tracking.states.v1"
+  },
+  "outputs": {
+    "risks": "safety.pair_risks.v1"
+  }
+}

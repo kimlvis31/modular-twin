@@ -1,0 +1,12 @@
+{
+  "id": "p1",
+  "name": "Localization",
+  "version": "0.1.0",
+  "status": "scaffold",
+  "inputs": {
+    "observations": "uwb.observations.v1"
+  },
+  "outputs": {
+    "states": "tracking.states.v1"
+  }
+}
