@@ -1,1 +1,0 @@
-"""Modular Twin simulation package."""

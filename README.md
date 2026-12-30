@@ -1,19 +1,20 @@
 # modular-twin
 
-Modular Twin is a Python workspace for digital twin simulation. The Python
-package is named `modular_twin`.
+The repository root contains the project configuration. Simulation source code
+lives under `src/` and the environment setup scripts live under `setup/`.
 
 ## Setup
 
-Run one of the following from the repository root. Python 3.12 or newer
-with `venv` and `ensurepip` is required. Prefer 3.12 for future simulator
-integration. Python alone is sufficient for the initial setup.
+Use 64-bit Python 3.12.x with `venv` and `ensurepip`. If you have an older
+project environment built with another Python version, deactivate it and move
+`.venv` aside before running setup. The scripts never replace an existing
+environment or change your system Python.
 
 **Windows (PowerShell or Command Prompt)**
 
 ```bat
 .\setup\setup.bat
-.\.venv\Scripts\python.exe -c "import modular_twin; print(modular_twin.__file__)"
+.\.venv\Scripts\python.exe --version
 ```
 
 **Linux, macOS, or Git Bash**
@@ -25,17 +26,14 @@ if [ -f .venv/bin/activate ]; then
 else
     . .venv/Scripts/activate  # Git Bash on Windows
 fi
-python -c "import modular_twin; print(modular_twin.__file__)"
+python --version
 ```
 
-The scripts create or reuse `.venv` at the repository root and install
-dependencies from `requirements.txt` into that environment. The initial
-dependency list is empty. Re-run setup after changing it.
+Run these commands from the repository root. To select an interpreter
+explicitly, set `MODULAR_TWIN_PYTHON` to the path of its executable.
+Setup creates or reuses `.venv` and installs dependencies listed in
+`requirements.txt`. Re-run setup when dependencies change.
 
-Set `MODULAR_TWIN_PYTHON` to an interpreter path before the first setup to
-select a specific Python version. To change versions or operating systems,
-move the old `.venv` aside first. Never commit a virtual environment.
-
-Activation is optional. Use `.\.venv\Scripts\Activate.ps1` in PowerShell,
-`.venv\Scripts\activate.bat` in Command Prompt, or the shell command above.
-MATLAB and Isaac Sim are separate installations and are not installed here.
+On Windows, use `.\.venv\Scripts\Activate.ps1` in PowerShell or
+`.venv\Scripts\activate.bat` in Command Prompt to activate the environment.
+MATLAB and Isaac Sim are installed separately.

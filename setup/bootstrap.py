@@ -14,14 +14,22 @@ REQUIREMENTS = ROOT / "requirements.txt"
 
 
 def main():
-    if sys.version_info < (3, 12):
-        sys.exit("Python 3.12 or newer is required.")
+    if sys.version_info[:2] != (3, 12) or sys.maxsize <= 2**32:
+        sys.exit(
+            f"64-bit Python 3.12 required. Found {sys.version.split()[0]} at {sys.executable}. "
+            "Move any incompatible .venv aside and select a 3.12 interpreter."
+        )
     if ENV.exists():
         if not (ENV / "pyvenv.cfg").is_file() or not PYTHON.is_file():
             sys.exit("Existing .venv is incomplete or for another OS. Move it aside first.")
     else:
         print(f"Creating {ENV}", flush=True)
         venv.EnvBuilder(with_pip=True).create(ENV)
+
+    if not Path(sys.prefix).samefile(ENV):
+        if "--in-venv" in sys.argv:
+            sys.exit("The selected interpreter does not belong to this project's .venv.")
+        sys.exit(subprocess.call([PYTHON, "-I", __file__, "--in-venv"], cwd=ROOT))
 
     pip = [PYTHON, "-I", "-m", "pip", "--require-virtualenv", "--disable-pip-version-check"]
     # --require-virtualenv prevents pip from falling back to a global install.
