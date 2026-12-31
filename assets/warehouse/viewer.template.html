@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Modular Twin · Warehouse assets</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#10202b;color:#e8f1f2;font:15px/1.55 "Segoe UI",sans-serif}
+canvas{width:100%;height:100%;display:block;cursor:grab;touch-action:none}canvas:active{cursor:grabbing}
+header,footer{display:flex;align-items:center;gap:14px;padding:14px 3vw;flex-wrap:wrap}header{border-bottom:1px solid #314451}
+header b{letter-spacing:2px;color:#82e5d8;margin-right:auto}nav{display:flex;gap:6px;flex-wrap:wrap}
+button{background:#223747;color:#e4eded;border:1px solid #405563;border-radius:6px;padding:8px 14px;font-weight:bold;cursor:pointer}
+button:hover{border-color:#62dfcf}button[aria-pressed=true]{background:#70dece;color:#0d2531}
+main{height:100dvh;display:flex;flex-direction:column}section{flex:1;position:relative;min-height:260px;overflow:hidden;background:radial-gradient(ellipse,#253b4a,#10202b)}
+aside{position:absolute;top:4%;left:3%;pointer-events:none;text-shadow:0 2px 5px #07141d}
+h1{font-size:clamp(18px,2vw,32px);margin:0 0 4px}small,footer{color:#b5cbd5}footer{font-size:13px;border-top:1px solid #314451}
+footer span{margin-right:auto}#msg{position:absolute;bottom:4%;right:3%;font-size:13px;background:#10202bdc;padding:5px 12px;border-radius:4px}
+</style>
+<main>
+<header><b>MODULAR TWIN　/　01</b><nav id="tabs"></nav></header>
+<section><canvas id="cv"></canvas><aside><h1 id="title"></h1><small id="subtitle"></small></aside><div id="msg"></div></section>
+<footer><span>Drag to orbit · Shift-drag to pan · Scroll to zoom</span>
+<div id="controls" hidden><button id="play">Play</button> <input aria-label="Lift time" type="range" min="0" max="420" value="0" id="tick" style="width:min(280px,35vw);accent-color:#70dece"> <output id="sec"></output></div>
+<button id="topview">Plan view</button><button id="reset">Reset view</button></footer></main>
+<script>
+const [colors,models]=/*DATA*/;
+const views={
+ Handling:['Lift cycle','Pallet pickup and unloading','7 s keyframes / Contact forces omitted',[.05,0,1.02],6.6,''],
+ Showroom:['Shared assets','Showroom','Forklift · Worker · Cart · Dock · Rack · Pallet',[0,0,1.7],17,'Original simplified models'],
+ Forklift:['Forklift','Forklift','Forward +X / Mast · Forks · Steering axle · Tag',[.4,0,1.05],4.9,'Width 1.15 m · Contact behavior unverified'],
+ A03:['A03','Food cross-dock','19 inbound / 21 outbound / 2,142 single-tier slots',[49,34,0],130,'Assumed dock numbers and vehicle positions'],
+ A02:['A02','Paper warehouse','13,942 initial loads / 4,648 stacks',[87,52,0],225,'Original quantities · Synthetic positions'],
+ A05:['A05','Footwear warehouse','DWG walls / 141 standard racks / 9 upper-only racks',[35,40,1],112,'Estimated mapping of CAD and location codes']};
+const $=id=>document.getElementById(id),cv=$('cv'),gl=cv.getContext('webgl',{antialias:true});
+if(!gl){$('msg').textContent='Open this page in a browser with WebGL support.';throw Error('WebGL unavailable')}
+const program=gl.createProgram();
+function shader(type,code){
+ const sh=gl.createShader(type);gl.shaderSource(sh,code);gl.compileShader(sh);
+ if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh));
+ gl.attachShader(program,sh)
+}
+shader(gl.VERTEX_SHADER,'attribute vec3 p,c;uniform vec3 right,up,depth,center;varying vec3 tint;void main(){vec3 d=p-center;gl_Position=vec4(dot(d,right),dot(d,up),dot(d,depth),1.0);tint=c;}');
+shader(gl.FRAGMENT_SHADER,'precision mediump float;varying vec3 tint;void main(){gl_FragColor=vec4(tint,1.0);}');
+gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
+gl.useProgram(program);gl.enable(gl.DEPTH_TEST);
+gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
+for(const [i,n] of ['p','c'].entries()){const a=gl.getAttribLocation(program,n);gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,3,gl.FLOAT,false,24,i*12)}
+const {cos,sin,PI}=Math,rad=PI/180;
+let vertices=[],count=0,key,az,el,center,span,right,up,scale;
+let tick=0,playing=false,start=0,raf=0;
+function mesh(id,base=[0,0,0],yaw=0){
+ const toWorld=([x,y,z])=>[base[0]+x*cos(yaw)-y*sin(yaw),base[1]+x*sin(yaw)+y*cos(yaw),base[2]+z];
+ for(const [kind,p0,size,shade,rot0,part] of models[id]){
+  let p=p0,rot=rot0;
+  if(id==='Forklift' && key==='Handling'){
+   const [travel,height]=models.Travel[tick];
+   if(part==='Lift')p=[p0[0],p0[1],p0[2]+height];
+   if(part && /^(Steer|Drive)/.test(part)){
+    const front=part.startsWith('Drive'),r=front?.315:.253,x=front?.66:-.76;
+    const t=(travel+1.5)/r,dx=p0[0]-x,dz=p0[2]-r;
+    p=[x+dx*cos(t)+dz*sin(t),p0[1],r+dz*cos(t)-dx*sin(t)];
+    if(kind==='Cube')rot=[0,rot0[1]+t/rad,0];
+   }
+  }
+  if(kind==='ref'){mesh(p,toWorld(size),yaw+shade*rad);continue}
+  const rgb=colors[shade].match(/../g).map(v=>parseInt(v,16)/255);
+  const [rx,ry,rz]=(rot||[0,0,0]).map(a=>a*rad);
+  function pt(x,y,z){
+   x*=size[0];y*=size[1];z*=size[2];
+   [y,z]=[y*cos(rx)-z*sin(rx),y*sin(rx)+z*cos(rx)];
+   [x,z]=[x*cos(ry)+z*sin(ry),-x*sin(ry)+z*cos(ry)];
+   return toWorld([x*cos(rz)-y*sin(rz)+p[0],x*sin(rz)+y*cos(rz)+p[1],z+p[2]])
+  }
+  function face(a,b,c,d,light){
+   const r=rgb[0]*light,g=rgb[1]*light,bl=rgb[2]*light;
+   for(const v of d?[a,b,c,a,c,d]:[a,b,c])vertices.push(v[0],v[1],v[2],r,g,bl)
+  }
+  if(kind==='Cube'){
+   const v=Array.from({length:8},(_,i)=>pt((i&1)-.5,((i>>1)&1)-.5,(i>>2)-.5));
+   for(const [a,b,c,d,l] of [[0,1,3,2,.52],[0,1,5,4,.83],[1,3,7,5,.68],[2,3,7,6,.73],[0,2,6,4,.9],[4,5,7,6,1]])face(v[a],v[b],v[c],v[d],l)
+  }else{
+   const n=20,ball=kind==='Sphere',m=ball?10:1;
+   function ring(i,j){const a=2*PI*i/n,t=(j/m-.5)*PI,r=ball?.5*cos(t):.5;return pt(r*cos(a),r*sin(a),ball?.5*sin(t):j-.5)}
+   for(let i=0;i<n;i++){
+    for(let j=0;j<m;j++)face(ring(i,j),ring(i+1,j),ring(i+1,j+1),ring(i,j+1),.76+.13*cos(i*2*PI/n+1.8)+.1*j/m);
+    if(!ball)for(let j=0;j<=1;j++)face(pt(0,0,j-.5),ring(i,j),ring(i+1,j),null,j?1:.64)
+   }
+  }
+ }
+}
+function draw(){
+ const dpr=Math.min(2,devicePixelRatio);
+ cv.width=Math.round(cv.clientWidth*dpr);cv.height=Math.round(cv.clientHeight*dpr);
+ gl.viewport(0,0,cv.width,cv.height);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+ right=[cos(az),sin(az),0];up=[-sin(az)*sin(el),cos(az)*sin(el),cos(el)];
+ const depth=[-sin(az)*cos(el),cos(az)*cos(el),-sin(el)];
+ scale=Math.min(cv.clientWidth,cv.clientHeight*1.26)/span;
+ for(const [n,v,f] of [['right',right,2*scale/cv.clientWidth],['up',up,2*scale/cv.clientHeight],['depth',depth,1/260],['center',center,1]])
+  gl.uniform3fv(gl.getUniformLocation(program,n),v.map(x=>x*f));
+ gl.drawArrays(gl.TRIANGLES,0,count)
+}
+function reset(){az=key==='Handling'?.34:.53;el=key==='Handling'?.26:key==='Forklift'?.38:.67;center=views[key][3].slice();span=views[key][4];draw()}
+function upload(){
+ vertices=[];mesh(key);
+ if(key==='Handling'){
+  const [x,h]=models.Travel[tick],lift=Math.max(0,h-.019);
+  mesh('Forklift',[x,0,0]);mesh('Freight',[1.69,0,lift]);
+  $('tick').value=tick;$('sec').textContent=(tick/60).toFixed(2)+' s';
+  const phase=tick<120?'Insert forks':tick<190?'Lift':tick<=230?'Hold':tick<300?'Lower':'Reverse';
+  $('msg').textContent=phase+'　·　Pallet base height '+Math.round(1000*lift)+' mm';
+ }
+ count=vertices.length/6;gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(vertices),key==='Handling'?gl.DYNAMIC_DRAW:gl.STATIC_DRAW);vertices=[]
+}
+function pause(){playing=false;cancelAnimationFrame(raf);$('play').textContent='Play'}
+function animate(now){
+ if(!playing)return;
+ tick=Math.min(420,Math.max(0,Math.round((now-start)*.06)));upload();draw();
+ if(tick<420)raf=requestAnimationFrame(animate);else pause()
+}
+$('play').onclick=()=>{if(playing)return pause();if(tick===420)tick=0;playing=true;start=performance.now()-tick/.06;$('play').textContent='Pause';raf=requestAnimationFrame(animate)};
+$('tick').oninput=e=>{pause();tick=Number(e.target.value);upload();draw()};
+function select(k){
+ pause();tick=0;$('controls').hidden=k!=='Handling';
+ key=k;const v=views[k];$('title').textContent=v[1];$('subtitle').textContent=v[2];$('msg').textContent=v[5];
+ for(const b of $('tabs').children)b.setAttribute('aria-pressed',b.dataset.key===k);
+ upload();reset()
+}
+for(const k in views)if(models[k]){const b=document.createElement('button');b.textContent=views[k][0];b.dataset.key=k;b.onclick=()=>select(k);$('tabs').append(b)}
+let drag;
+cv.onpointerdown=e=>{drag=[e.clientX,e.clientY];cv.setPointerCapture(e.pointerId)};
+cv.onlostpointercapture=()=>drag=null;
+cv.onpointermove=e=>{if(!drag)return;const x=e.clientX-drag[0],y=e.clientY-drag[1];drag=[e.clientX,e.clientY];
+ if(e.shiftKey)center=center.map((c,i)=>c+(up[i]*y-right[i]*x)/scale);
+ else{az-=x*.008;el=Math.max(.06,Math.min(PI/2,el+y*.008))}draw()};
+cv.onwheel=e=>{e.preventDefault();span=Math.min(450,Math.max(1,span*Math.exp(.001*e.deltaY)));draw()};
+$('reset').onclick=reset;$('topview').onclick=()=>{reset();az=0;el=PI/2;span*=1.1;draw()};
+window.onresize=draw;select('Handling')
+</script></html>

@@ -10,12 +10,15 @@ from time import monotonic
 from PySide6.QtCore import Qt, QRectF, QPointF, QTimer
 from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import (
-    QApplication, QComboBox, QDialog, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
+    QApplication, QComboBox, QDialog, QFileDialog, QFrame, QHBoxLayout,
     QHeaderView, QLabel, QMessageBox, QPlainTextEdit, QPushButton, QSlider,
-    QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
+    QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget, QSplitter,
 )
 
 from environments.warehouse.routes import Timeline
+from viewer.library import MediaButton
+from viewer.perceived import PanelControls, PerceivedMap
+from viewer.sensors import Sensors
 
 STYLE = """
 QWidget {color:#173744;background:#f1f5f6;font:14px "Segoe UI";}
@@ -63,10 +66,14 @@ def row(layout, *items):
 def card(layout, stretch=0):
     frame = QFrame()
     frame.setObjectName("card")
-    layout.addWidget(frame, stretch)
+    if isinstance(layout,QSplitter):
+        layout.addWidget(frame)
+        frame.setMinimumWidth(235)
+    else:
+        layout.addWidget(frame, stretch)
     box = QVBoxLayout(frame)
-    box.setContentsMargins(16, 13, 16, 13)
-    box.setSpacing(9)
+    box.setContentsMargins(12, 8, 12, 8)
+    box.setSpacing(5)
     return box
 
 
@@ -94,7 +101,7 @@ def actor(name):
 class Viewport(QWidget):
     def __init__(self, data):
         super().__init__()
-        self.setMinimumSize(440,260)
+        self.setMinimumSize(210,150)
         self.image = self.image_key = None
         self.zoom = False
         self.scene = data["scene"]
@@ -148,7 +155,7 @@ class Viewport(QWidget):
             x,y = a[:2] if self.zoom else (48.95,34.1)
             g.translate(w/2-x*s,h/2+y*s)
             g.scale(s,-s)
-            g.drawImage(QRectF(0,-68.2,97.9,68.2),self.floor)
+            g.drawImage(QRectF(0,0,97.9,68.2),self.floor)
             g.setRenderHint(QPainter.Antialiasing)
             for key, path in self.paths.items():
                 col = "#8871d5fa" if key.startswith("worker") else "#88ffa850"
@@ -191,7 +198,7 @@ class Viewport(QWidget):
 class History(QWidget):
     def __init__(self):
         super().__init__()
-        self.setFixedHeight(76)
+        self.setFixedHeight(50)
 
     def paintEvent(self,event):
         with QPainter(self) as g:
@@ -230,25 +237,26 @@ class Viewer(QWidget):
         self.rates = [.25,.5,1,2,4,8]
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0,0,0,0)
-        outer.addWidget(label("MODULAR TWIN     /     A03                                     "+data["mode"].upper(),"brand"))
+        self.description = 'A03   /   ' + data['mode'].upper()
         body = QVBoxLayout()
         outer.addLayout(body)
         body.setContentsMargins(20,6,20,15)
-        body.setSpacing(12)
+        body.setSpacing(7)
         self.condition = QComboBox()
         for key in self.runs:
             self.condition.addItem("Seed "+key.replace("/","   ·   "),key)
         self.condition.setCurrentIndex(len(self.runs)-1)
         edit = QPushButton("Edit scenario")
         edit.clicked.connect(self.edit)
-        c = data["config"]
-        row(body,label("A03  ·  Food cross-dock","title"),
-            label(f"   Forklifts: {c['fleet']}   /   Workers: {c['people']}","muted"),None,self.condition,edit)
-
-        center = QHBoxLayout()
-        body.addLayout(center,3)
-        center.setSpacing(14)
-        left = card(center,5)
+        self.controls = PanelControls(body)
+        self.controls.addStretch()
+        self.controls.addWidget(self.condition)
+        self.controls.addWidget(edit)
+        self.split = center = QSplitter()
+        center.setChildrenCollapsible(False)
+        center.setHandleWidth(7)
+        body.addWidget(center,1)
+        left = card(center,3)
         self.flat = QPushButton("2D map")
         self.render = QPushButton("Isaac Sim")
         self.zoom = QPushButton("Zoom to truck")
@@ -263,61 +271,78 @@ class Viewer(QWidget):
         self.render.clicked.connect(lambda: self.select_view(True))
         self.zoom.clicked.connect(self.refresh)
         self.whole.clicked.connect(self.scope)
-        row(left,label("Routes","head"),None,self.flat,self.render,self.zoom,self.whole)
+        row(left,self.flat,self.render,None)
+        row(left,self.zoom,self.whole,None)
         self.viewport = Viewport(data)
         left.addWidget(self.viewport,1)
-        self.play = QPushButton("▶  Play")
-        self.play.setObjectName("primary")
-        self.play.clicked.connect(self.toggle)
+        self.perceived = PerceivedMap(97.9,68.2,grid=data['scene']['grid'],
+                                       screens=data['config']['screens'])
+        self.play = MediaButton('Play', self.toggle)
+        self.stop = MediaButton('Stop', lambda: self.seek(0))
         self.slider = QSlider(Qt.Horizontal)
         self.slider.setRange(0,len(self.frames)-1)
         self.slider.valueChanged.connect(self.seek)
         self.time = label("","head")
+        self.time.setStyleSheet("font:bold 17px Consolas")
         self.speed = QComboBox()
         self.speed.addItems([f"{x:g}×" for x in self.rates])
         self.speed.setCurrentIndex(2)
-        row(left,self.play,self.slider,self.time,self.speed).setStretch(1,1)
+
         self.caption = label("","muted")
+        self.caption.setWordWrap(True)
         left.addWidget(self.caption)
         right = card(center,2)
         self.risk = label("","head")
         self.freshness = label("","muted")
-        row(right,label("Observations and decisions","head"),None,self.risk)
+        row(right,label("Perceived","head"),None,self.risk)
         self.pair = QComboBox()
         for d in self.frames[0]["results"][self.condition.currentData()]["decisions"]:
             self.pair.addItem("   ↔   ".join(map(actor,d["pair"])))
         right.addWidget(self.pair)
+        right.addWidget(self.perceived, 1)
+        self.metrics = [label('', 'value') for _ in range(4)]
+        row(right,label('Latest range','muted'),None,self.metrics[0])
         right.addWidget(self.freshness)
-        grid = QGridLayout()
-        right.addLayout(grid)
-        self.metrics = []
-        for i,title in enumerate(["Latest range","Center distance","Delivered / attempts","Total tag energy"]):
-            grid.addWidget(label(title,"muted"),2*(i//2),i%2)
-            cell = label("","value")
-            self.metrics.append(cell)
-            grid.addWidget(cell,2*(i//2)+1,i%2)
+        row(left,label('Center distance','muted'),None,self.metrics[1])
+        bottom = card(center,1)
+        line = QVBoxLayout()
+        bottom.addLayout(line)
+        totals = QVBoxLayout()
+        line.addLayout(totals,1)
+        log = QVBoxLayout()
+        line.addLayout(log,3)
+        row(totals,label('Delivered / attempts','muted'),None,self.metrics[2])
+        row(totals,label('Energy','muted'),None,self.metrics[3])
         self.scale = label("","muted")
-        row(right,label("Range history","head"),None,self.scale)
+        history_label = label("Range history","head")
+        row(right,history_label,None,self.scale)
         self.history = History()
         right.addWidget(self.history)
-        self.stats = table(right,["Mode","Sent","Collisions","Retries","Delivered"],
+        self.stats = table(totals,["Mode","Sent","Collisions","Retries","Delivered"],
                            [[k.replace("adaptive","Adaptive").replace("fixed","Fixed"),r["attempts"],r["collision"],r["retries"],r["delivered"]]
                             for k,r in self.runs.items()])
-        self.stats.setMinimumWidth(370)
+        self.stats.setMinimumWidth(180)
         self.stats.horizontalHeader().setSectionResizeMode(0,QHeaderView.Fixed)
         self.stats.setColumnWidth(0,95)
         for column in range(1, 5):
             self.stats.horizontalHeader().setSectionResizeMode(column, QHeaderView.ResizeToContents)
         self.stats.setMinimumHeight(85)
         self.stats.cellClicked.connect(lambda i,j:self.condition.setCurrentIndex(i))
-        right.addWidget(label("Transmission, delivery and energy totals cover the entire run.","muted"))
-        bottom = card(body,1)
+
         self.status = label("","muted")
-        row(bottom,label("Transport plan","head"),self.status,None,label(data["summary"]["run_id"],"muted"))
-        self.orders = table(bottom,["Cargo","Job","Dock","Truck","Request (s)","Pickup (s)","Drop-off (s)","Status"],
+        row(log,label("Log","head"),None,self.status)
+        self.status.setToolTip(data["summary"]["run_id"])
+        self.orders = table(log,["Cargo","Job","Dock","Truck","Request (s)","Pickup (s)","Drop-off (s)","Status"],
                             [[e["cargo"],"Inbound" if e["leg"]=="in" else "Outbound",e["dock"],actor(e["truck"]),
                               e["requested_s"],e["picked_s"],e["dropped_s"],""] for e in self.events])
         self.orders.setMinimumHeight(72)
+        self.sensors = Sensors(data)
+        self.orders.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
+        self.orders.horizontalHeader().setStretchLastSection(True)
+        center.addWidget(self.sensors)
+        center.setSizes([540,420,390,360])
+        self.controls.bind(left.parentWidget(), right.parentWidget(), bottom.parentWidget(), self.sensors)
+        row(body,self.play,self.stop,self.speed,self.slider,self.time).setStretch(3,1)
         self.condition.currentIndexChanged.connect(self.change_series)
         self.pair.currentIndexChanged.connect(self.change_series)
         self.change_series()
@@ -326,9 +351,7 @@ class Viewer(QWidget):
         key = self.condition.currentData()
         n = self.pair.currentIndex()
         self.stats.selectRow(self.condition.currentIndex())
-        self.history.values = [f["results"][key]["decisions"][n]["range_m"] for f in self.frames]
-        self.history.maximum = max([1]+[v for v in self.history.values if v is not None])
-        self.scale.setText(f"0 – {self.history.maximum:.1f} m")
+        self.series = [f["results"][key]["decisions"][n]["range_m"] for f in self.frames]
         self.refresh()
 
     def select_view(self, video):
@@ -337,7 +360,7 @@ class Viewer(QWidget):
 
     def pause(self):
         self.timer.stop()
-        self.play.setText("▶  Play")
+        self.play.set_action('Play')
 
     def toggle(self):
         if self.timer.isActive():
@@ -346,7 +369,7 @@ class Viewer(QWidget):
             self.seek(0)
         self.last = monotonic()
         self.timer.start()
-        self.play.setText("Ⅱ  Pause")
+        self.play.set_action('Pause')
 
     def advance(self):
         now = monotonic()
@@ -392,6 +415,9 @@ class Viewer(QWidget):
         else:
             points = {p["body_id"]:p["p_m"] for p in frame["poses"]}
             cargo = frame["cargo"]
+        self.perceived.present(None if full else decision,
+                               None if full else frame["results"][key]["decisions"])
+        self.sensors.present(None if full else index, key, frame["results"][key]["decisions"])
         self.render.setEnabled(not full and bool(frame.get("jpeg")))
         video = self.video and self.render.isEnabled()
         shown = self.viewport.present(frame,points,cargo,decision,self.zoom.isChecked(),video)
@@ -399,7 +425,9 @@ class Viewer(QWidget):
         self.flat.setChecked(not shown)
         self.zoom.setEnabled(not shown)
         self.zoom.setText("Full map" if self.zoom.isChecked() else "Zoom to truck")
-        self.time.setText(f"{t:.2f} s")
+        elapsed = t if full else t-self.times[0]
+        duration = self.slider.maximum() if full else self.times[-1]-self.times[0]
+        self.time.setText(f"{elapsed:.2f} / {duration:.2f} s")
         if full:
             caption = "Full plan  ·  Interpolated routes without measurements"
         elif shown:
@@ -425,8 +453,12 @@ class Viewer(QWidget):
             stale = "  ·  Stale" if decision.get("stale") else ""
             self.freshness.setText(f"Reading age  {age/1e6:.1f} ms{stale}")
         risk = decision.get("risk")
-        self.risk.setText({None:"Planned","high":"High risk","medium":"Caution","low":"Normal"}.get(risk,"Unknown"))
+        self.risk.setText({None:"Planned","high":"High risk","medium":"Caution","low":"Low risk"}.get(risk,"Unknown"))
         self.risk.setStyleSheet("color:"+("#b83825" if risk=="high" else "#007961"))
+        # Never expose measurements from later replay frames in the perceived panel.
+        self.history.values = [] if full else self.series[:index+1]
+        self.history.maximum = max([1]+[v for v in self.history.values if v is not None])
+        self.scale.setText("" if full else f"0 – {self.history.maximum:.1f} m")
         self.history.index = None if full else index
         self.history.update()
         done = 0
@@ -484,8 +516,6 @@ class Viewer(QWidget):
         dialog.exec()
 
 
-def show(data):
-    app = QApplication.instance() or QApplication([])
-    window = Viewer(data)
-    window.show()
-    app.exec()
+def show(data, path=None):
+    from viewer.library import show as show_window
+    show_window(lambda: Viewer(data), path)

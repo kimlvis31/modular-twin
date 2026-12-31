@@ -1,0 +1,87 @@
+#usda 1.0
+(
+    defaultPrim = "Stack1"
+    metersPerUnit = 1
+    upAxis = "Z"
+    timeCodesPerSecond = 60
+)
+
+def Xform "Stack1"
+{
+    def Cube "Part_00001" (prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (0.0, 0.0, 0.575)
+        double3 xformOp:scale = (1.0, 0.96, 1.15)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.84337, 0.812241, 0.694081)]
+        custom bool rf:occluder = true
+        rel material:binding = </Stack1/Looks/paper>
+    }
+    def Cube "Part_00002" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (0.0, 0.0, 0.075)
+        double3 xformOp:scale = (1.006, 0.966, 0.15)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.511398, 0.2468, 0.086901)]
+        rel material:binding = </Stack1/Looks/wood>
+    }
+    def Cube "Part_00003" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (-0.31, 0.0, 0.575)
+        double3 xformOp:scale = (0.035, 0.974, 1.152)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.002586, 0.212044, 0.230998)]
+        rel material:binding = </Stack1/Looks/teal>
+    }
+    def Cube "Part_00004" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (0.31, 0.0, 0.575)
+        double3 xformOp:scale = (0.035, 0.974, 1.152)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.002586, 0.212044, 0.230998)]
+        rel material:binding = </Stack1/Looks/teal>
+    }
+    def Scope "Looks"
+    {
+        def Material "paper"
+        {
+            token outputs:surface.connect = </Stack1/Looks/paper/Paint.outputs:surface>
+            def Shader "Paint"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.84337, 0.812241, 0.694081)
+                float inputs:roughness = 0.62
+                float inputs:metallic = 0
+                token outputs:surface
+            }
+        }
+        def Material "teal"
+        {
+            token outputs:surface.connect = </Stack1/Looks/teal/Paint.outputs:surface>
+            def Shader "Paint"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.002586, 0.212044, 0.230998)
+                float inputs:roughness = 0.31
+                float inputs:metallic = 0.32
+                token outputs:surface
+            }
+        }
+        def Material "wood"
+        {
+            token outputs:surface.connect = </Stack1/Looks/wood/Paint.outputs:surface>
+            def Shader "Paint"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.511398, 0.2468, 0.086901)
+                float inputs:roughness = 0.8
+                float inputs:metallic = 0
+                token outputs:surface
+            }
+        }
+    }
+}

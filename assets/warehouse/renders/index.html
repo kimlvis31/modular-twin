@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Warehouse layouts · Isaac Sim</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101e28;color:#f1f6f9;font:16px/1.55 "Segoe UI",sans-serif}
+main{width:min(96%,1800px);margin:auto;padding:32px 1vw}
+header{display:flex;justify-content:space-between;align-items:center;gap:18px;flex-wrap:wrap}
+h1{margin:3px 0;font-size:clamp(24px,3vw,38px)}small,b{color:#85e0cb;letter-spacing:.11em}
+nav{display:flex;gap:5px;flex-wrap:wrap}button{font:inherit;padding:8px 16px;background:#203744;color:#e8f3f5;border:1px solid #4f6d7f;border-radius:5px;cursor:pointer}
+button[aria-pressed=true]{background:#85e0cb;color:#10232b}button:hover{border-color:white}
+section{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin:24px 0}
+article{border-top:1px solid #466373}h2{font-size:20px;margin:15px 0}img{width:100%;display:block;border-radius:5px;cursor:zoom-in}
+p{margin:10px 0;color:#c3d3dc}a{color:#85e0cb;text-decoration:none}
+footer{color:#a2bbc9;border-top:1px solid #36505f;padding-top:16px;font-size:14px}
+@media(max-width:950px){section{grid-template-columns:1fr}}
+</style>
+<main>
+<header><div><small>ISAAC SIM 6.3　 /　 RTX　 /　 1920 × 1280</small><h1>Warehouse layouts</h1></div><nav aria-label="Camera views"></nav></header>
+<p>Change the view to compare all three warehouses. Select an image to open it at full size.</p>
+<section></section>
+<footer>Static scenes based on public data use different scales. The blue-gray backdrop is for rendering. Vehicle and worker positions are illustrative.　
+<a href="../README.md">Model specifications and data sources</a></footer>
+</main>
+<script>
+const labels={overview:'Overview',plan:'Overhead',detail:'Work area',aisle:'Aisle'};
+const scenes=[
+ ['A02','Paper warehouse','175 × 103.6 m grid','The 13,942 initial loads occupy 4,648 stacks. Item counts follow the source data. Positions are synthetic.','Stack blocks and cross aisle','Forklift between paper loads'],
+ ['A03','Food cross-dock','97.9 × 68.2 m grid','The scene has 19 inbound and 21 outbound docks. Only the first load has arrived, leaving most single-tier storage empty.','Inbound dock 6 and the first load','Central cross aisle and simulated inspector'],
+ ['A05','Footwear factory warehouse','DWG building and 150 racks','Walls and racks are simplified. Location mappings and nine upper-only racks are estimates. The racks are empty.','Replenishment vehicle and picker at the shelving','Cross aisle between rack zones']
+];
+for(const [k,v] of Object.entries(labels)){
+ const button=document.createElement('button');button.textContent=v;button.dataset.key=k;
+ button.onclick=()=>select(k);document.querySelector('nav').append(button);
+}
+function select(k){
+ for(const b of document.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.key===k));
+ document.querySelector('section').innerHTML=scenes.map(([id,name,info,note,detail,aisle])=>{
+  const path=id+'_'+k+'.png',caption=k==='aisle'?aisle:k==='detail'?detail:info;
+  return '<article><h2><b>'+id+'</b>　'+name+'</h2><a href="'+path+'" target="_blank" rel="noopener"><img width="1920" style="height:auto" src="'+path+'" alt="'+name+' '+labels[k]+'"></a><h2>'+caption+'</h2><p>'+note+'</p></article>'
+ }).join('')
+}
+select('overview')
+</script></html>

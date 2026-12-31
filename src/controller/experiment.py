@@ -25,6 +25,7 @@ from network.pipeline import resolve
 from network.pipeline import timing
 from environments.warehouse.motion import configure, audit_motion
 from storage.journal import Journal, TraceHash, at, frame_of
+from storage.readings import ServerInputs
 
 DEFAULT = PROJECT / "scenarios/warehouse/a03.json"
 
@@ -114,7 +115,13 @@ def validate_links(path):
                 file_sha256=fingerprint(path), status="descriptive_only")
 
 
+def check_cancelled(args):
+    if getattr(args, "cancelled", None) and args.cancelled():
+        raise RuntimeError("Simulation cancelled")
+
+
 def experiment(cfg, args, output=None):
+    check_cancelled(args)
     check("radio_profile" not in cfg or args.radio=="matlab","radio_profile requires --radio matlab")
     check(not cfg.get("radio_profile") or args.channel!="ideal",
           "Choose --channel auto, los or nlos for a waveform profile")
@@ -150,6 +157,19 @@ def experiment(cfg, args, output=None):
     visual = args.dashboard or args.desktop or args.record
     frames = []
     stride = max(1,math.ceil(steps/2400))
+    # Only sampled visual exports need an extra snapshot. A receipt may refer
+    # to a packet from a skipped window. Leave the journal and trace untouched.
+    readings = ServerInputs() if visual and stride > 1 else None
+
+    def retain(frame):
+        k = frame["k"]
+        if readings:
+            inputs = readings.consume(frame["results"], boundary(k, cfg["rate_hz"]))
+        if k % stride == 0 or k == steps-1:
+            if readings:
+                frame["server_inputs"] = inputs
+            frames.append(frame)
+
     mode_name = args.physics+" / "+args.radio+" / "+args.channel
     path_hash = TraceHash()
     trace_hash = TraceHash()
@@ -160,6 +180,7 @@ def experiment(cfg, args, output=None):
     started = time.perf_counter()
     with ExitStack() as stack:
         from viewer.studio import options
+        check_cancelled(args)
         measure = stack.enter_context(ranging(args.radio,args.channel,args.receiver))
         packages = {}
         for name in ("PySide6-Essentials","pyarrow","imageio-ffmpeg"):
@@ -185,6 +206,7 @@ def experiment(cfg, args, output=None):
                     for seed in cfg["seeds"] for mode in cfg["policies"]}
         if journal:
             journal.recover(networks,path_hash,trace_hash)
+        check_cancelled(args)
         sock = stack.enter_context(connection(args.physics,remote))
         world = Physics(sock,run_id,"sim",params,args.physics,mid,scene)
         stack.push(world.finish_session)
@@ -193,6 +215,7 @@ def experiment(cfg, args, output=None):
         ping_count = 1
         cost = dict(physics=0.,radio_and_policy=0.,commit=0.,storage=0.)
         for k in range(start,steps):
+            check_cancelled(args)
             if k>start and (k-start)%cfg["rate_hz"]==0:
                 ping = world.heartbeat(k)
                 ping_count += 1
@@ -222,8 +245,8 @@ def experiment(cfg, args, output=None):
                                               lambda tick: timeline.cargo(cfg["start_s"]+tick/60))
             if journal:
                 journal.commit(row,networks,path_hash,trace_hash)
-            elif visual and (k%stride==0 or k==steps-1):
-                frames.append(frame_of(row))
+            elif visual:
+                retain(frame_of(row))
             write(row)
             cost["storage"] += time.perf_counter()-ack
         elapsed = time.perf_counter()-ready
@@ -244,10 +267,8 @@ def experiment(cfg, args, output=None):
         if journal:
             journal.finish(summary)
             if visual:
-                sample_ids = list(range(0,steps,stride))
-                if sample_ids[-1]!=steps-1:
-                    sample_ids.append(steps-1)
-                frames = [at(journal.db,k) for k in sample_ids]
+                for k in range(steps):
+                    retain(at(journal.db,k))
     write(dict(kind="close",**summary))
     if output is not None:
         output.flush()
@@ -266,6 +287,7 @@ def experiment(cfg, args, output=None):
             else:
                 print(f"Rendered {len(frames)} frames in {render_s:.2f} s",file=sys.stderr)
         if args.record:
+            check_cancelled(args)
             save_record(args.record,data)
         if args.dashboard:
             export(args.dashboard,data)
@@ -281,6 +303,17 @@ def launch(args):
     if args.validate_links:
         return validate_links(args.validate_links)
     cfg = settings(args.warehouse)
+    seen = set()
+    for assignment in getattr(args, "assign", []):
+        role, _, name = assignment.partition("=")
+        check(role in cfg["modules"] and name and role not in seen, "Invalid module assignment")
+        cfg["modules"][role] = name
+        seen.add(role)
+    if seen:
+        resolve(cfg["modules"], cfg.get("graph"))
+    mode = getattr(args, "sensing", None)
+    if mode:
+        cfg["policies"] = ["fixed", "adaptive"] if mode == "both" else [mode]
     if getattr(args,"dwm_channel",None):
         from radio.device import configure as configure_device
         check("device" in cfg,"--dwm-channel requires a DWM3001CDK scenario")

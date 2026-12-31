@@ -62,7 +62,9 @@ From the repository root, use `.\run.bat` on Windows or `./run.sh` on
 Linux, macOS and Git Bash. Both launch `src/main.py` with the project's
 `.venv` and forward command-line arguments. No activation is needed.
 
-With no options the launcher checks Python only. To exercise the 120-window
+With no options the launcher opens [Home](docs/warehouse.md#desktop).
+Choose Replay to open a local recording or Simulate to run a warehouse experiment.
+Use `--check` for the interpreter check alone. To exercise the 120-window
 crossing scenario, choose a backend explicitly or use the linear reference
 worker and geometric range defaults.
 

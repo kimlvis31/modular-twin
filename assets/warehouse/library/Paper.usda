@@ -1,0 +1,200 @@
+#usda 1.0
+(
+    defaultPrim = "Paper"
+    metersPerUnit = 1
+    upAxis = "Z"
+    timeCodesPerSecond = 60
+)
+
+def Xform "Paper"
+{
+    def Xform "Base" (
+        prepend references = @./Pallet.usda@
+        instanceable = false
+    )
+    {
+        double3 xformOp:translate = (0.0, 0.0, 0.0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+    def Cube "Load" (prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (0.0, 0.0, 0.65)
+        double3 xformOp:scale = (0.98, 0.94, 1.0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.84337, 0.812241, 0.694081)]
+        custom bool rf:occluder = true
+        rel material:binding = </Paper/Looks/paper>
+    }
+    def Cube "Part_00002" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (-0.32, 0.0, 0.654)
+        double3 xformOp:scale = (0.035, 0.949, 1.005)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.002586, 0.212044, 0.230998)]
+        rel material:binding = </Paper/Looks/teal>
+    }
+    def Cube "Part_00003" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (0.32, 0.0, 0.654)
+        double3 xformOp:scale = (0.035, 0.949, 1.005)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.002586, 0.212044, 0.230998)]
+        rel material:binding = </Paper/Looks/teal>
+    }
+    def Cube "Part_00004" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (0.0, 0.0, 0.46)
+        double3 xformOp:scale = (0.986, 0.948, 0.018)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.2468, 0.325037, 0.368591)]
+        rel material:binding = </Paper/Looks/trim>
+    }
+    def Cube "Part_00005" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (0.0, 0.0, 0.84)
+        double3 xformOp:scale = (0.986, 0.948, 0.018)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.2468, 0.325037, 0.368591)]
+        rel material:binding = </Paper/Looks/trim>
+    }
+    def Cube "Part_00006" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (0.494, 0.08, 0.67)
+        double3 xformOp:scale = (0.01, 0.23, 0.145)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.923993, 0.91575, 0.812241)]
+        rel material:binding = </Paper/Looks/white>
+    }
+    def Cube "Part_00007" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (0.501, 0.018, 0.68)
+        double3 xformOp:scale = (0.005, 0.008, 0.082)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+        rel material:binding = </Paper/Looks/dark>
+    }
+    def Cube "Part_00008" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (0.501, 0.035, 0.68)
+        double3 xformOp:scale = (0.005, 0.008, 0.082)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+        rel material:binding = </Paper/Looks/dark>
+    }
+    def Cube "Part_00009" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (0.501, 0.052, 0.68)
+        double3 xformOp:scale = (0.005, 0.008, 0.082)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+        rel material:binding = </Paper/Looks/dark>
+    }
+    def Cube "Part_00010" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (0.501, 0.069, 0.68)
+        double3 xformOp:scale = (0.005, 0.008, 0.082)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+        rel material:binding = </Paper/Looks/dark>
+    }
+    def Cube "Part_00011" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (0.501, 0.086, 0.68)
+        double3 xformOp:scale = (0.005, 0.008, 0.082)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+        rel material:binding = </Paper/Looks/dark>
+    }
+    def Cube "Part_00012" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (0.501, 0.103, 0.68)
+        double3 xformOp:scale = (0.005, 0.008, 0.082)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+        rel material:binding = </Paper/Looks/dark>
+    }
+    def Cube "Part_00013" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (0.501, 0.12, 0.68)
+        double3 xformOp:scale = (0.005, 0.008, 0.082)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+        rel material:binding = </Paper/Looks/dark>
+    }
+    def Scope "Looks"
+    {
+        def Material "dark"
+        {
+            token outputs:surface.connect = </Paper/Looks/dark/Paint.outputs:surface>
+            def Shader "Paint"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.006041, 0.016988, 0.031551)
+                float inputs:roughness = 0.36
+                float inputs:metallic = 0.45
+                token outputs:surface
+            }
+        }
+        def Material "paper"
+        {
+            token outputs:surface.connect = </Paper/Looks/paper/Paint.outputs:surface>
+            def Shader "Paint"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.84337, 0.812241, 0.694081)
+                float inputs:roughness = 0.62
+                float inputs:metallic = 0
+                token outputs:surface
+            }
+        }
+        def Material "teal"
+        {
+            token outputs:surface.connect = </Paper/Looks/teal/Paint.outputs:surface>
+            def Shader "Paint"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.002586, 0.212044, 0.230998)
+                float inputs:roughness = 0.31
+                float inputs:metallic = 0.32
+                token outputs:surface
+            }
+        }
+        def Material "trim"
+        {
+            token outputs:surface.connect = </Paper/Looks/trim/Paint.outputs:surface>
+            def Shader "Paint"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.2468, 0.325037, 0.368591)
+                float inputs:roughness = 0.28
+                float inputs:metallic = 0.77
+                token outputs:surface
+            }
+        }
+        def Material "white"
+        {
+            token outputs:surface.connect = </Paper/Looks/white/Paint.outputs:surface>
+            def Shader "Paint"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.923993, 0.91575, 0.812241)
+                float inputs:roughness = 0.62
+                float inputs:metallic = 0
+                token outputs:surface
+            }
+        }
+    }
+}

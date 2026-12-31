@@ -5,6 +5,286 @@ The original exports stay outside this repository. By default the loader reads
 `../datasets`. Set `MT_DATASETS` to an absolute dataset directory on each
 machine to override it. Preserve the folder names and UTF-8 CSV/JSON files.
 
+## Desktop
+
+Open `run.bat` or `./run.sh` without arguments. **Home** opens without loading
+a recording or starting an engine. Choose **Replay** or **Simulate**. The
+desktop runs one activity at a time. Leaving an active replay or simulation
+asks for confirmation. **Stay** keeps the session. **Cancel and leave**
+stops the activity before switching pages or closing. Simulation cancellation
+is checked between steps and before saving. An in-flight engine call may
+need to return first. Completed local recordings remain available.
+
+The system bar contains a session-wide **Isaac Sim target** selector.
+**Local** is the default. Worker names come from `.mt-ca/issued/*.pem`
+(or `MT_CA_DIR/issued`). This list records enrollment, not live availability.
+Use `ISAAC_ROOT` to override the default local installation. Changing the target
+restarts the renderer only when the visible Ground Truth uses Isaac Sim.
+
+### Simulate
+
+Select a warehouse scenario, sensing mode and radio backend. The controller
+lists compatible installed modules per graph role using the input and output
+ports in `modules/*/metadata.json`. **Reload modules** reloads the scenario
+defaults and available modules. **Run simulation** runs the warehouse model
+in a separate process with local linear physics. Scenarios with a waveform
+profile require MATLAB. The current distribution includes one baseline for
+each role. The scenario source file is unchanged.
+
+The controller saves a new local `.mtr` under `outputs/`. Choose **Open in
+Replay** to inspect the recorded samples. The Isaac Sim target setting applies
+to USD playback. MTR and SQLite replay display the recorded data, including
+any images captured by the original run.
+
+### Replay
+
+The recording selector in the second bar reads the local `outputs/` folder.
+**Browse** opens a saved `schedule.json`, an MTR archive or a completed
+SQLite journal (first 2,400 windows). Use Play/Pause, Stop, playback speed
+and the scrubber in the timeline. The right side shows elapsed and total time.
+
+The replay toolbar toggles four resizable columns independently. The clock and playback
+controls stay available when panels are hidden.
+
+- **Ground Truth** displays the simulated state. For a schedule the upper-right
+  button inside Ground Truth names the current view. Click **Simple** to launch Isaac Sim and **Isaac Sim**
+  to return to Simple. Hiding Ground Truth stops that renderer. Showing it again
+  restores the chosen mode. Connection failure returns the view to Simple.
+- **Perceived** draws the supplied floor plan as a monochrome wireframe.
+  Use the upper-left selector to switch between a 2D plan and a 3D orbit.
+  Drag to pan in 2D. In 3D, drag to orbit or right-drag to pan. Scroll to
+  zoom and double-click to reset. Grid walls use an illustrative 3 m height.
+  Only located objects use color. Pins mark estimated XY, not measured height.
+  An experiment shows the selected
+  pair's controller readings, freshness, risk and ranging requests. A valid
+  non-stale metric position in the world or map frame is required for a marker.
+  The P1 radial estimate has no absolute location. A schedule contains no server
+  observations. Simulated routes and poses are never used as estimates.
+- **Log** shows the work orders and their status. For experiments it also
+  contains totals across the entire run.
+- **Sensors** groups field/value rows by device pair. It shows the UWB inputs of the selected condition at the current
+  decision boundary across all device pairs. The times are simulation
+  nanoseconds from run start, independent of the warehouse time offset.
+  Measured, completed and available describe the observation. Read is the
+  boundary at which the controller consumed the ID. Age is the elapsed time
+  since measurement. New, Held and Stale distinguish reports read now,
+  retained and expired. A stale value is shown for inspection only.
+  Select a cell and press Ctrl+C for the recorded value. Numerical precision
+  reflects the stored simulation fields and makes no claim about hardware accuracy.
+
+Schedules and Full plan have no sensor readings. Use a recorded experiment
+(`.mtr` or SQLite) to inspect UWB. Long visual exports sample decision windows.
+New exports keep the input snapshot for each retained window even if the
+original attempt fell between frames. In older incomplete recordings, ID only
+and Partial identify missing source reports. Missing fields use a dash.
+The panel does not infer unrecorded arrival times or expose pending attempts.
+
+## A02 and A05 first hour
+
+Open **Replay** and choose `a02_hour` or `a05_hour`. Play starts at zero.
+The first automatic stop is the one-hour demand cutoff. Press Play again
+for remaining work. Select a row to seek to the load in transit or first mapped pick. Click an actor to follow it. The desktop and USD replay the outcome
+of a one-second traffic loop. They do not rerun dispatch during playback.
+
+The local recordings include separate Isaac Sim stills and the USD animations
+`outputs/a02_hour/A02_hour.usda` and `outputs/a05_hour/A05_hour.usda`.
+Keep the relative asset paths. In Isaac Sim, use the `/Hour/Plan` camera.
+The default local renderer reads the canonical paths under outputs. Remote
+workers need the matching version of `hour_isaac.py` before streaming these sites.
+
+```bat
+.\run.bat --replay-hour outputs\a02_hour
+.\run.bat --replay-hour outputs\a05_hour
+.\run.bat --site-hour A02 --hour-output outputs\a02_repeat
+.\run.bat --site-hour A05 --hour-output outputs\a05_repeat
+```
+
+The last two commands generate schedules, CSV files, provenance and USD in
+new folders without overwriting recordings. Stills are rendered separately.
+With no output option the builders use the canonical folders when empty.
+
+### Paper receiving
+
+WEPAStacks seconds [86466, 90066) contain 180 deliveries and no retrievals.
+SKU, batch, week and inbound door are copied from each row. Three simulated
+forklifts serve transverse aisles 14, 35 and 56. Doors 1 and 2 share the
+first truck. This makes its queue particularly long. A short transfer from
+corner door 1 to a staging point at (4, 97.3) m is synthetic. The 1.4 m
+cell pitch is a scale assumption. The original 13,942 unit counts by SKU
+are retained. The synthetic initial placement moves stacks away from the
+spine, turning area and receiving positions. An inbound pallet goes to an
+unused ground slot. Existing stacks can have up to three levels.
+
+Each second the controller grants access to each crossing. A forklift
+already in the crossing clears it first. An approaching truck waits if the
+crossing worker has started. The three synthetic walkers use staggered
+arrival cycles. The model logged 39 holds totalling 254 truck-seconds.
+At 3600 s, 124 pallets were placed. All 180 were placed by 9091 s, leaving
+14,122 units on the floor. Last return was at 9143 s.
+
+### Footwear picking
+
+The release timestamp for each wave is its latest customer order creation
+time. Fifty waves fall within the hour beginning 2023-01-05 07:42 local
+dataset time. The picking sheet determines visits and quantities, without
+expanding rows by joining the order details. The eight recorded worker labels
+are retained as P-numbers. Work starts, sequence, dwell times and paths are
+synthetic. Workers use a one-way serpentine loop, an individual queue and
+a maximum walking speed of 1 m/s. Movement is checked against the other
+workers at every tick. A blocked worker waits. A mapped line takes 3 s plus
+1 s per unit. No replenishment truck movements were supplied or added.
+
+The existing partial DWG scene and estimated registration table provide
+141 racks and 9 overhead sections. Visits use estimated aisle-side stops.
+Of 1173 lines, 1161 have a stop. The 12 RC-01 lines have no coordinate and
+remain in `unmapped.csv`. Five affected waves end as **Partial**. By 3600 s
+709 mapped lines and 26 complete waves were processed. The last mapped pick
+finished at 7097 s and the last return at 7293 s. There were 45 complete waves.
+These are simulated times and do not measure original staff productivity.
+
+Source for A05 is Rodrigo Furlan de Assis,
+[Order Picking Dataset from a Warehouse of a Footwear Manufacturing Company](https://doi.org/10.17632/pf2w725pw3.1),
+version 1, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+## A03 first hour
+
+The [CROSSStacks paper, sections 4.1 and 4.2](https://www.informs-sim.org/wsc23papers/150.pdf)
+describes 2150 ground positions and prohibits stacking. The 82 × 52 m
+facility is approximated by a 97.9 × 68.2 m model. Its local grid has 2142
+storage cells and supplies no multi-level rack design. The replay preserves
+floor storage. The A05 rack geometry is specific to the footwear building.
+
+Select `a03_hour` for the original truck-only schedule. The library never
+builds a new schedule. Use the export commands below to generate missing recordings.
+
+Select a row to jump to its request. The dashed line shows that job's route.
+The map animates continuously. The still stays tied to the selected job.
+Playback pauses at 01:00:00. Press **Play** again to finish the outstanding
+orders and return the trucks to their parking bays.
+
+From the repository root, run one of these commands.
+
+```bat
+.\run.bat --replay-hour outputs\a03_hour
+.\run.bat --a03-hour --desktop
+.\run.bat --a03-hour --hour-output outputs\a03_second
+```
+
+The last command requires the local warehouse assets and a new or empty folder.
+It generates the USD clip and ledgers. The optional RTX stills in
+`outputs/a03_hour/shots` were rendered separately in Isaac Sim. To see continuous
+3D motion, open `outputs/a03_hour/A03_hour.usda` in Isaac Sim, select the
+`/Hour/Plan` camera and play the timeline. Keep the relative paths to
+`assets/warehouse` intact. Time codes run at 60 per second. The demand cutoff,
+last handover and last return are 216000, 234780 and 237780 respectively.
+
+| Elapsed time | Received | Inbound completed | Outbound completed | Outstanding | Stored |
+|---|---:|---:|---:|---:|---:|
+| 01:00:00 | 66 | 51 | 7 | 8 | 42 |
+| 01:05:13 | 66 | 54 | 12 | 0 | 42 |
+| 01:06:03 | 66 | 54 | 12 | 0 | 42 |
+
+The source provides the 62 × 89 grid and the job type, cargo key, dock and
+request time for each row in [0, 3600) seconds. The last three requests arrive
+at 3480 seconds. No new jobs are admitted after the cutoff. The empty initial
+state avoids counting key 1 twice at time zero. The 1.1 m grid pitch and dock
+numbering from left to right (inbound 1–19, outbound 20–40) are modeling choices.
+
+Four simulated trucks start from dedicated bays. Each inbound load gets a
+unique slot. Orders are considered by request time and then source index.
+Dispatch selects the earliest feasible handover among four candidate trips,
+reserving docks and swept vehicle rectangles in one-second intervals.
+Retrieval waits for the inbound vehicle to clear the slot. Cargo 43 illustrates
+this rule with simultaneous requests at 2760 s, storage at 2999 s, pickup at
+3065 s and shipment at 3138 s. The model uses straight travel, pivot turns and
+animated fork lifts. Truck assignments, storage, motion and completion times
+are synthetic. No pedestrian tracks, radio experiments or dynamic contact
+simulation are included.
+
+| Local file | Contents |
+|---|---|
+| `tasks.csv` | One row per request, zero-based source index, times in seconds, slot, endpoints and status at 3600 s |
+| `timeline.csv` | Counts at event boundaries including the one-hour mark |
+| `inventory.csv` | Location of every inbound load at the cutoff and after all returns |
+| `trajectories.csv` | Sparse, linearly interpolated truck and lift keyframes in metres and degrees |
+| `schedule.json`, `provenance.json` | Desktop replay, assumptions and SHA-256 digests |
+| `shots/frames.json` | Per-job image, timestamp, vehicle, cargo and camera pose |
+
+## A03 pedestrian comparison
+
+Choose **a03_people/COL** for storage near the inbound dock or
+**a03_people/CTD** for storage near the planned outbound dock.
+
+- In **Simple**, use the upper-left selector in Ground Truth to switch
+  between **2D** and **3D** independently of Perceived. Both use the saved
+  schedule on this computer.
+  Clicking a truck or worker focuses the camera on it. With Isaac Sim off,
+  picking an object opens the local 3D model. No GPU service is started.
+- Select **Simple** to switch to the recorded USD timeline in Isaac Sim.
+  The first RTX frame can take several minutes.
+- Both 3D views start in free camera mode. Drag to orbit, right-drag to pan,
+  scroll to zoom. Click a worker or truck in the standard view to follow it.
+  Press **Esc** to reset the camera. The clock waits for the matching frame during
+  playback. Large speed multipliers can skip intermediate poses.
+- The startup ring shows the fraction of scene bytes sent or the USD file
+  counts reported by Kit. For phases with no known total it spins and shows
+  elapsed time. A cached stage can open without intermediate file counts.
+  Engine initialization and first-frame preparation do not have an ETA.
+- The viewer writes no video. With a remote target, starting the renderer uploads one selected
+  USD clip and seven referenced layers, including the base scene's inspector.
+  Orders, schedules, archive files, stills and private keys stay local.
+
+The replay renderer is separate from the simulation worker. The SSH alias must
+already be trusted and configured for noninteractive access. Under
+`~/modular-twin` on the Linux workstation, use the existing standalone
+`.tools/isaacsim` and worker credentials in `certs/`. Deploy both
+`src/viewer/hour_isaac.py` and `src/viewer/hour_rtc.py` under `replay/`.
+For direct WebRTC, the Linux host uses system Python 3.12 in a separate
+process. From the remote project root install dependencies into a fresh
+replay-only directory with the same Python ABI as the standalone kit.
+
+```sh
+.tools/isaacsim/kit/python/bin/python3 -I -B -m pip install --only-binary=:all: --no-compile --target replay/rtc-packages aiortc==1.18.1 av==19.1.0
+```
+
+SSH launches the renderer. Mutual TLS on a session-specific TCP port carries
+the recording, signaling, timeline and camera commands. The server certificate
+must cover the SSH endpoint address. The direct WebRTC connection uses VP8
+over DTLS-SRTP with ephemeral UDP ports. Only host candidates matching the
+control socket addresses are exchanged. No external STUN or TURN service is
+used. The sender embeds a checked request ID in an extra row of macroblocks
+outside the visible image. The viewer crops this row and matches the decoded
+image to the requested camera and replay time. It ignores replies from before
+a seek, and keeps at most one decoded image waiting for display.
+
+The upper-right selector inside Ground Truth changes remote WebRTC resolution
+without restarting Isaac Sim or resetting the camera. Options are 1024 × 640,
+1280 × 800, 1536 × 960 (default) and 1920 × 1200. The initial VP8 target is
+6 Mbps and an adaptive ceiling of 10 Mbps. Local playback, a missing video
+helper or failed initial ICE negotiation use 1024 × 640 JPEG over the existing socket.
+Set `MT_REPLAY_VIDEO=jpeg` before launch to force that mode. If an established
+stream fails, select **Simple** again to reconnect. The remote supervisor removes
+the session folder after the renderer exits, including on disconnect.
+Kit caches and logs use `replay/runtime` and are separate from the session.
+
+```bat
+.\run.bat --a03-people outputs\a03_people_new
+.\run.bat --replay-hour outputs\a03_people_new\COL
+.\run.bat --replay-hour outputs\a03_people_new\CTD
+```
+
+The first command creates a six-row comparison and two complete replays.
+For each storage rule, **none** is truck-only, **prep** adds dock preparation
+times and **priority** adds pedestrian path reservations to the same preparation
+schedule. Eight synthetic workers follow assigned waypoints. The six dock
+workers make one trip per request. Two others patrol the central aisle.
+Truck dispatch is planned offline with full knowledge of their routes.
+
+In each full replay, `walks.csv` records duties, `pedestrians.csv` contains
+worker poses and `yields.csv` distinguishes planned en-route holds (aisle)
+from rejected departure candidates (dispatch).
+See the [method and results](../../docs/initial_report/A03_%EC%A7%80%EA%B2%8C%EC%B0%A8%EC%99%80_%EB%B3%B4%ED%96%89%EC%9E%90_%EB%85%BC%EB%AC%B8%EC%A1%B0%EC%82%AC_%EB%B0%8F_%EC%9E%AC%ED%98%84.md).
+
 ## Native replay
 
 Run setup after updating to install PySide6 Essentials in the project environment.

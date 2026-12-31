@@ -92,6 +92,7 @@ class Replay:
             box(f"/World/Screen{i}",[(u+v)/2 for u,v in zip(b,b[3:])],
                 [v-u for u,v in zip(b,b[3:])],(.25,.43,.57))
         self.transforms = {}
+        self.lifts = {}
         def group(name):
             path = "/World/"+name
             obj = UsdGeom.Xform.Define(stage, path)
@@ -104,6 +105,10 @@ class Replay:
                 is_truck = name.startswith("forklift")
                 reference(path+"/Model","library/"+("Forklift" if is_truck else "Worker")+".usda",
                           -.75 if is_truck else -.9)
+                if is_truck:
+                    lift = stage.GetPrimAtPath(path+"/Model/Chassis/Lift")
+                    check(lift and lift.HasAttribute("xformOp:translate"), "Missing fork carriage")
+                    self.lifts[name] = lift.GetAttribute("xformOp:translate")
                 continue
             if name.startswith("forklift"):
                 box(path+"/Base",(0,0,-.35),(1.45,.83,.65),(.94,.52,.08))
@@ -142,11 +147,15 @@ class Replay:
             poses[name] = (p,q)
         if self.app:
             cargo = recorded[1] if recorded else self.timeline.cargo(now)
+            loaded = {state for state, _, _ in cargo.values() if state in self.lifts}
+            for truck, lift in self.lifts.items():
+                # Deck underside is 118 mm above the pallet base. Tines top out at 99 mm.
+                lift.Set((0., 0., .259 if truck in loaded else 0.))
             for name,(pos,rot) in self.transforms.items():
                 if not name.startswith("cargo"):
                     continue
                 owner,x,y = cargo.get(name[5:], ("hidden",0,0))
-                pos.Set(pallet(owner,x,y,poses,"asset_hashes" in self.scene))
+                pos.Set(pallet(owner,x,y,poses,owner in self.lifts))
                 rot.Set(self.transforms[owner][1].Get() if owner in poses else 0.)
         return [dict(tick=self.tick, time_ns=boundary(self.tick,self.hz), body_id=name,
                      p_m=p, q_wxyz=q) for name,(p,q) in poses.items()]

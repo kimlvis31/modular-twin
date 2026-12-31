@@ -1,0 +1,216 @@
+#usda 1.0
+(
+    defaultPrim = "Cart"
+    metersPerUnit = 1
+    upAxis = "Z"
+    timeCodesPerSecond = 60
+)
+
+def Xform "Cart"
+{
+    def Cylinder "Part_00001" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double radius = 0.5
+        double height = 1
+        uniform token axis = "Z"
+        double3 xformOp:translate = (-0.43, -0.245, 0.08)
+        float3 xformOp:rotateXYZ = (90.0, 0.0, 0.0)
+        double3 xformOp:scale = (0.16, 0.16, 0.07)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.010398, 0.018913, 0.027755)]
+        rel material:binding = </Cart/Looks/tyre>
+    }
+    def Cube "Part_00002" (prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (-0.43, -0.245, 0.543)
+        double3 xformOp:scale = (0.034, 0.034, 0.78)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.084642, 0.133209, 0.186989)]
+        custom bool rf:occluder = true
+        rel material:binding = </Cart/Looks/steel>
+    }
+    def Cylinder "Part_00003" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double radius = 0.5
+        double height = 1
+        uniform token axis = "Z"
+        double3 xformOp:translate = (-0.43, 0.245, 0.08)
+        float3 xformOp:rotateXYZ = (90.0, 0.0, 0.0)
+        double3 xformOp:scale = (0.16, 0.16, 0.07)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.010398, 0.018913, 0.027755)]
+        rel material:binding = </Cart/Looks/tyre>
+    }
+    def Cube "Part_00004" (prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (-0.43, 0.245, 0.543)
+        double3 xformOp:scale = (0.034, 0.034, 0.78)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.084642, 0.133209, 0.186989)]
+        custom bool rf:occluder = true
+        rel material:binding = </Cart/Looks/steel>
+    }
+    def Cylinder "Part_00005" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double radius = 0.5
+        double height = 1
+        uniform token axis = "Z"
+        double3 xformOp:translate = (0.43, -0.245, 0.08)
+        float3 xformOp:rotateXYZ = (90.0, 0.0, 0.0)
+        double3 xformOp:scale = (0.16, 0.16, 0.07)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.010398, 0.018913, 0.027755)]
+        rel material:binding = </Cart/Looks/tyre>
+    }
+    def Cube "Part_00006" (prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (0.43, -0.245, 0.543)
+        double3 xformOp:scale = (0.034, 0.034, 0.78)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.084642, 0.133209, 0.186989)]
+        custom bool rf:occluder = true
+        rel material:binding = </Cart/Looks/steel>
+    }
+    def Cylinder "Part_00007" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double radius = 0.5
+        double height = 1
+        uniform token axis = "Z"
+        double3 xformOp:translate = (0.43, 0.245, 0.08)
+        float3 xformOp:rotateXYZ = (90.0, 0.0, 0.0)
+        double3 xformOp:scale = (0.16, 0.16, 0.07)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.010398, 0.018913, 0.027755)]
+        rel material:binding = </Cart/Looks/tyre>
+    }
+    def Cube "Part_00008" (prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (0.43, 0.245, 0.543)
+        double3 xformOp:scale = (0.034, 0.034, 0.78)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.084642, 0.133209, 0.186989)]
+        custom bool rf:occluder = true
+        rel material:binding = </Cart/Looks/steel>
+    }
+    def Cube "Part_00009" (prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (0.0, 0.0, 0.2)
+        double3 xformOp:scale = (1.0, 0.58, 0.058)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.002586, 0.212044, 0.230998)]
+        custom bool rf:occluder = true
+        rel material:binding = </Cart/Looks/teal>
+    }
+    def Cube "Part_00010" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (0.0, -0.275, 0.261)
+        double3 xformOp:scale = (1.0, 0.03, 0.077)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+        rel material:binding = </Cart/Looks/dark>
+    }
+    def Cube "Part_00011" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (0.0, 0.275, 0.261)
+        double3 xformOp:scale = (1.0, 0.03, 0.077)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+        rel material:binding = </Cart/Looks/dark>
+    }
+    def Cube "Part_00012" (prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (0.0, 0.0, 0.8)
+        double3 xformOp:scale = (1.0, 0.58, 0.058)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.002586, 0.212044, 0.230998)]
+        custom bool rf:occluder = true
+        rel material:binding = </Cart/Looks/teal>
+    }
+    def Cube "Part_00013" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (0.0, -0.275, 0.861)
+        double3 xformOp:scale = (1.0, 0.03, 0.077)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+        rel material:binding = </Cart/Looks/dark>
+    }
+    def Cube "Part_00014" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (0.0, 0.275, 0.861)
+        double3 xformOp:scale = (1.0, 0.03, 0.077)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+        rel material:binding = </Cart/Looks/dark>
+    }
+    def Cube "Part_00015" (prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (-0.477, 0.0, 0.939)
+        double3 xformOp:scale = (0.071, 0.59, 0.051)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+        custom bool rf:occluder = true
+        rel material:binding = </Cart/Looks/dark>
+    }
+    def Scope "Looks"
+    {
+        def Material "dark"
+        {
+            token outputs:surface.connect = </Cart/Looks/dark/Paint.outputs:surface>
+            def Shader "Paint"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.006041, 0.016988, 0.031551)
+                float inputs:roughness = 0.36
+                float inputs:metallic = 0.45
+                token outputs:surface
+            }
+        }
+        def Material "steel"
+        {
+            token outputs:surface.connect = </Cart/Looks/steel/Paint.outputs:surface>
+            def Shader "Paint"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.084642, 0.133209, 0.186989)
+                float inputs:roughness = 0.32
+                float inputs:metallic = 0.78
+                token outputs:surface
+            }
+        }
+        def Material "teal"
+        {
+            token outputs:surface.connect = </Cart/Looks/teal/Paint.outputs:surface>
+            def Shader "Paint"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.002586, 0.212044, 0.230998)
+                float inputs:roughness = 0.31
+                float inputs:metallic = 0.32
+                token outputs:surface
+            }
+        }
+        def Material "tyre"
+        {
+            token outputs:surface.connect = </Cart/Looks/tyre/Paint.outputs:surface>
+            def Shader "Paint"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.010398, 0.018913, 0.027755)
+                float inputs:roughness = 0.82
+                float inputs:metallic = 0.0
+                token outputs:surface
+            }
+        }
+    }
+}

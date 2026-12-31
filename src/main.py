@@ -1,4 +1,4 @@
-"""Controller CLI. The default invocation only checks the project environment."""
+"""Controller CLI. Open the desktop home page when called without arguments."""
 
 import argparse
 from contextlib import nullcontext
@@ -27,6 +27,13 @@ ROOT = Path(__file__).resolve().parents[1]
 def arguments(argv=None):
     p = argparse.ArgumentParser()
     action = p.add_mutually_exclusive_group()
+    action.add_argument("--viewer", action="store_true", help="Open the desktop application")
+    action.add_argument("--check", action="store_true", help="Check the interpreter only")
+    p.add_argument("--viewer-run", action="store_true", help=argparse.SUPPRESS)
+    p.add_argument("--assign", action="append", default=[], metavar="ROLE=MODULE",
+                   help="Override one module assignment for --warehouse")
+    p.add_argument("--sensing", choices=["fixed", "adaptive", "both"],
+                   help="Select warehouse sensing conditions")
     action.add_argument("--list-modules", action="store_true")
     action.add_argument("--simulate", action="store_true")
     action.add_argument("--compare", action="store_true", help="run fixed then adaptive")
@@ -47,6 +54,11 @@ def arguments(argv=None):
     p.add_argument("--dwm-channel",type=int,choices=(5,9),help="Override DWM3001CDK channel")
     action.add_argument("--verify-journal",type=Path,help="Check every committed SQLite step and request")
     action.add_argument("--audit-data", action="store_true")
+    action.add_argument("--a03-hour", action="store_true", help="Replay only the first 66 A03 warehouse orders")
+    action.add_argument("--a03-people", type=Path, help="Create pedestrian replays and comparison.csv in FOLDER")
+    action.add_argument("--site-hour", choices=("A02","A05"), help="Build a local site replay from its first hour of requests")
+    action.add_argument("--replay-hour", type=Path, help="Open a saved warehouse hour folder in the desktop viewer")
+    p.add_argument("--hour-output", type=Path, help="New folder for the USD animation and ledgers")
     action.add_argument("--validate-links", type=Path)
     p.add_argument("--plan-only", action="store_true")
     p.add_argument("--dashboard", type=Path)
@@ -66,6 +78,8 @@ def arguments(argv=None):
     p.add_argument("--port", type=int, default=5607)
     p.add_argument("--trace", type=Path, help="create a new evaluation-only JSONL file")
     args = p.parse_args(argv)
+    if (args.assign or args.sensing) and not args.warehouse:
+        p.error("--assign and --sensing require --warehouse")
     if args.compare_receivers or args.bern or args.fit_materials:
         args.dwm_channel = args.dwm_channel or 5
     elif args.dwm_channel and not args.warehouse:
@@ -85,6 +99,16 @@ def arguments(argv=None):
         if args.parquet and (args.first or args.count):
             p.error("Parquet exports cover the whole run")
         return args
+    if args.a03_hour or args.replay_hour or args.a03_people or args.site_hour:
+        if not (args.a03_hour or args.site_hour) and args.hour_output:
+            p.error("--hour-output requires --a03-hour or --site-hour")
+        if (args.camera or args.dashboard or args.record or args.view or args.trace or args.plan_only
+                or args.physics != "linear" or args.radio != "geometry" or args.policy or args.remote
+                or args.channel != "ideal" or args.drop_every):
+            p.error("Use a warehouse replay builder with --desktop and/or --hour-output, or --replay-hour FOLDER alone.")
+        return args
+    if args.hour_output:
+        p.error("--hour-output requires --a03-hour or --site-hour")
     if (args.desktop or args.record) and (not args.warehouse or args.plan_only):
         p.error("--desktop and --record require a warehouse run")
     if args.desktop and args.physics == "isaac":
@@ -193,8 +217,54 @@ def main():
     print(f"Modular Twin | Python {platform.python_version()} (64-bit)")
     print(f"Interpreter: {sys.executable}")
     args = arguments()
+    if args.viewer_run and args.warehouse:
+        # The UI owns stdin for this child. Closing that pipe requests a clean stop.
+        import os
+        from threading import Event, Thread
+        cancelled = Event()
+        def watch_parent():
+            try:
+                os.read(0, 1)
+            finally:
+                cancelled.set()
+        Thread(target=watch_parent, daemon=True).start()
+        args.cancelled = cancelled.is_set
     try:
-        if args.render_run:
+        if len(sys.argv) == 1 or args.viewer:
+            from viewer.library import show
+            show()
+        elif args.site_hour:
+            from environments.warehouse.site_export import export_site
+            folder,results = export_site(args.site_hour,args.hour_output)
+            print(json.dumps(results,indent=2))
+            if args.desktop:
+                from environments.warehouse.hour_export import load_hour
+                from viewer.hour_view import show
+                show(load_hour(folder),folder)
+        elif args.a03_people:
+            from environments.warehouse.hour_export import compare_people, load_hour
+            print(json.dumps(compare_people(args.a03_people),indent=2))
+            if args.desktop:
+                from viewer.hour_view import show
+                folder=args.a03_people/'COL'
+                show(load_hour(folder),folder)
+        elif args.replay_hour:
+            from environments.warehouse.hour_export import load_hour
+            from viewer.hour_view import show
+            show(load_hour(args.replay_hour), args.replay_hour)
+        elif args.a03_hour:
+            from environments.warehouse.hour import HOUR, build_hour, summary
+            scene = build_hour()
+            print(json.dumps(dict(at_hour=summary(scene, HOUR), final=summary(scene, scene["duration_s"]),
+                                  last_drop_s=max(e["dropped_s"] for e in scene["events"])), indent=2))
+            if args.hour_output:
+                from environments.warehouse.hour_export import export_hour
+                export_hour(scene, args.hour_output)
+                print(f"Saved {args.hour_output/'A03_hour.usda'}")
+            if args.desktop:
+                from viewer.hour_view import show
+                show(scene, args.hour_output)
+        elif args.render_run:
             from viewer.render import offline
             print(json.dumps(offline(args)))
         elif args.watch_run:
@@ -204,10 +274,10 @@ def main():
             from viewer.studio import load_record
             from viewer.desktop import show
             if args.replay.suffix.lower()==".mtr":
-                show(load_record(args.replay))
+                show(load_record(args.replay), args.replay)
             else:
                 from storage.journal import replay
-                show(replay(args.replay,args.first,args.count or 2400))
+                show(replay(args.replay,args.first,args.count or 2400), args.replay)
         elif args.fit_materials:
             from radio.calibration import fit
             from radio.device import configure as configure_device

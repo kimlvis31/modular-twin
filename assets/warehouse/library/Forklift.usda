@@ -1,0 +1,2971 @@
+#usda 1.0
+(
+    defaultPrim = "Forklift"
+    metersPerUnit = 1
+    upAxis = "Z"
+    timeCodesPerSecond = 60
+)
+
+def Xform "Forklift"
+{
+    def Xform "Chassis" (prepend apiSchemas = ["PhysicsRigidBodyAPI"])
+    {
+        double3 xformOp:translate = (0.0, 0.0, 0.0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+        bool physics:kinematicEnabled = true
+        def Cube "Frame" (prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (-0.14, 0.0, 0.48)
+            double3 xformOp:scale = (1.96, 0.94, 0.36)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+            custom bool rf:occluder = true
+            rel material:binding = </Forklift/Looks/dark>
+        }
+        def Cube "Counterweight" (prepend apiSchemas = ["PhysicsCollisionAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (-0.76, 0.0, 0.82)
+            double3 xformOp:scale = (0.76, 1.04, 0.57)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(1.0, 0.529523, 0.016988)]
+            custom bool rf:occluder = true
+            token visibility = "invisible"
+        }
+        def Cube "Part_00003" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (-0.76, 0.0, 0.61)
+            double3 xformOp:scale = (0.54, 1.04, 0.15)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+            rel material:binding = </Forklift/Looks/dark>
+        }
+        def Cube "Part_00004" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (-0.76, 0.0, 0.61)
+            double3 xformOp:scale = (0.76, 0.82, 0.1495)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+            rel material:binding = </Forklift/Looks/dark>
+        }
+        def Cylinder "Part_00005" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double radius = 0.5
+            double height = 1
+            uniform token axis = "Z"
+            double3 xformOp:translate = (-1.03, -0.41, 0.61)
+            double3 xformOp:scale = (0.22, 0.22, 0.149)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+            rel material:binding = </Forklift/Looks/dark>
+        }
+        def Cylinder "Part_00006" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double radius = 0.5
+            double height = 1
+            uniform token axis = "Z"
+            double3 xformOp:translate = (-0.49, -0.41, 0.61)
+            double3 xformOp:scale = (0.22, 0.22, 0.149)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+            rel material:binding = </Forklift/Looks/dark>
+        }
+        def Cylinder "Part_00007" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double radius = 0.5
+            double height = 1
+            uniform token axis = "Z"
+            double3 xformOp:translate = (-1.03, 0.41, 0.61)
+            double3 xformOp:scale = (0.22, 0.22, 0.149)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+            rel material:binding = </Forklift/Looks/dark>
+        }
+        def Cylinder "Part_00008" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double radius = 0.5
+            double height = 1
+            uniform token axis = "Z"
+            double3 xformOp:translate = (-0.49, 0.41, 0.61)
+            double3 xformOp:scale = (0.22, 0.22, 0.149)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+            rel material:binding = </Forklift/Looks/dark>
+        }
+        def Cube "Part_00009" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (-0.76, 0.0, 0.88)
+            double3 xformOp:scale = (0.5, 1.04, 0.39)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(1.0, 0.529523, 0.016988)]
+            rel material:binding = </Forklift/Looks/amber>
+        }
+        def Cube "Part_00010" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (-0.76, 0.0, 0.88)
+            double3 xformOp:scale = (0.76, 0.78, 0.3895)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(1.0, 0.529523, 0.016988)]
+            rel material:binding = </Forklift/Looks/amber>
+        }
+        def Cylinder "Part_00011" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double radius = 0.5
+            double height = 1
+            uniform token axis = "Z"
+            double3 xformOp:translate = (-1.01, -0.39, 0.88)
+            double3 xformOp:scale = (0.26, 0.26, 0.389)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(1.0, 0.529523, 0.016988)]
+            rel material:binding = </Forklift/Looks/amber>
+        }
+        def Cylinder "Part_00012" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double radius = 0.5
+            double height = 1
+            uniform token axis = "Z"
+            double3 xformOp:translate = (-0.51, -0.39, 0.88)
+            double3 xformOp:scale = (0.26, 0.26, 0.389)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(1.0, 0.529523, 0.016988)]
+            rel material:binding = </Forklift/Looks/amber>
+        }
+        def Cylinder "Part_00013" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double radius = 0.5
+            double height = 1
+            uniform token axis = "Z"
+            double3 xformOp:translate = (-1.01, 0.39, 0.88)
+            double3 xformOp:scale = (0.26, 0.26, 0.389)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(1.0, 0.529523, 0.016988)]
+            rel material:binding = </Forklift/Looks/amber>
+        }
+        def Cylinder "Part_00014" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double radius = 0.5
+            double height = 1
+            uniform token axis = "Z"
+            double3 xformOp:translate = (-0.51, 0.39, 0.88)
+            double3 xformOp:scale = (0.26, 0.26, 0.389)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(1.0, 0.529523, 0.016988)]
+            rel material:binding = </Forklift/Looks/amber>
+        }
+        def Cube "Part_00015" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (-0.76, 0.0, 1.083)
+            double3 xformOp:scale = (0.5, 1.04, 0.016)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.084642, 0.133209, 0.186989)]
+            rel material:binding = </Forklift/Looks/steel>
+        }
+        def Cube "Part_00016" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (-0.76, 0.0, 1.083)
+            double3 xformOp:scale = (0.76, 0.78, 0.0155)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.084642, 0.133209, 0.186989)]
+            rel material:binding = </Forklift/Looks/steel>
+        }
+        def Cylinder "Part_00017" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double radius = 0.5
+            double height = 1
+            uniform token axis = "Z"
+            double3 xformOp:translate = (-1.01, -0.39, 1.083)
+            double3 xformOp:scale = (0.26, 0.26, 0.015)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.084642, 0.133209, 0.186989)]
+            rel material:binding = </Forklift/Looks/steel>
+        }
+        def Cylinder "Part_00018" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double radius = 0.5
+            double height = 1
+            uniform token axis = "Z"
+            double3 xformOp:translate = (-0.51, -0.39, 1.083)
+            double3 xformOp:scale = (0.26, 0.26, 0.015)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.084642, 0.133209, 0.186989)]
+            rel material:binding = </Forklift/Looks/steel>
+        }
+        def Cylinder "Part_00019" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double radius = 0.5
+            double height = 1
+            uniform token axis = "Z"
+            double3 xformOp:translate = (-1.01, 0.39, 1.083)
+            double3 xformOp:scale = (0.26, 0.26, 0.015)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.084642, 0.133209, 0.186989)]
+            rel material:binding = </Forklift/Looks/steel>
+        }
+        def Cylinder "Part_00020" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double radius = 0.5
+            double height = 1
+            uniform token axis = "Z"
+            double3 xformOp:translate = (-0.51, 0.39, 1.083)
+            double3 xformOp:scale = (0.26, 0.26, 0.015)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.084642, 0.133209, 0.186989)]
+            rel material:binding = </Forklift/Looks/steel>
+        }
+        def Cube "Part_00021" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (-0.84, 0.0, 1.12)
+            double3 xformOp:scale = (0.58, 0.97, 0.05)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+            rel material:binding = </Forklift/Looks/dark>
+        }
+        def Cube "Part_00022" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (-1.145, 0.0, 0.69)
+            double3 xformOp:scale = (0.035, 1.0, 0.14)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.084642, 0.133209, 0.186989)]
+            rel material:binding = </Forklift/Looks/steel>
+        }
+        def Cube "Part_00023" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (-1.15, -0.35, 0.95)
+            double3 xformOp:scale = (0.04, 0.17, 0.08)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.612066, 0.052842, 0.032876)]
+            rel material:binding = </Forklift/Looks/red>
+        }
+        def Cube "Part_00024" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (-0.78, -0.526, 0.83)
+            double3 xformOp:scale = (0.5, 0.022, 0.115)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+            rel material:binding = </Forklift/Looks/dark>
+        }
+        def Cube "Part_00025" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (0.19, -0.46, 0.576)
+            double3 xformOp:scale = (0.99, 0.145, 0.22)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(1.0, 0.529523, 0.016988)]
+            rel material:binding = </Forklift/Looks/amber>
+        }
+        def Cube "Part_00026" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (-0.07, -0.502, 0.323)
+            double3 xformOp:scale = (0.58, 0.14, 0.045)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.2468, 0.325037, 0.368591)]
+            rel material:binding = </Forklift/Looks/trim>
+        }
+        def Cube "Part_00027" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (-0.32, -0.51, 0.349)
+            double3 xformOp:scale = (0.022, 0.116, 0.01)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.010398, 0.018913, 0.027755)]
+            rel material:binding = </Forklift/Looks/tyre>
+        }
+        def Cube "Part_00028" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (-0.25, -0.51, 0.349)
+            double3 xformOp:scale = (0.022, 0.116, 0.01)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.010398, 0.018913, 0.027755)]
+            rel material:binding = </Forklift/Looks/tyre>
+        }
+        def Cube "Part_00029" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (-0.18, -0.51, 0.349)
+            double3 xformOp:scale = (0.022, 0.116, 0.01)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.010398, 0.018913, 0.027755)]
+            rel material:binding = </Forklift/Looks/tyre>
+        }
+        def Cube "Part_00030" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (-0.11, -0.51, 0.349)
+            double3 xformOp:scale = (0.022, 0.116, 0.01)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.010398, 0.018913, 0.027755)]
+            rel material:binding = </Forklift/Looks/tyre>
+        }
+        def Cube "Part_00031" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (-0.04, -0.51, 0.349)
+            double3 xformOp:scale = (0.022, 0.116, 0.01)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.010398, 0.018913, 0.027755)]
+            rel material:binding = </Forklift/Looks/tyre>
+        }
+        def Cube "Part_00032" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (0.03, -0.51, 0.349)
+            double3 xformOp:scale = (0.022, 0.116, 0.01)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.010398, 0.018913, 0.027755)]
+            rel material:binding = </Forklift/Looks/tyre>
+        }
+        def Cube "Part_00033" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (0.1, -0.51, 0.349)
+            double3 xformOp:scale = (0.022, 0.116, 0.01)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.010398, 0.018913, 0.027755)]
+            rel material:binding = </Forklift/Looks/tyre>
+        }
+        def Cube "Part_00034" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (0.17, -0.51, 0.349)
+            double3 xformOp:scale = (0.022, 0.116, 0.01)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.010398, 0.018913, 0.027755)]
+            rel material:binding = </Forklift/Looks/tyre>
+        }
+        def Cube "Part_00035" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (0.61, -0.472, 0.701)
+            double3 xformOp:scale = (0.53, 0.172, 0.09)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(1.0, 0.529523, 0.016988)]
+            rel material:binding = </Forklift/Looks/amber>
+        }
+        def Cube "Part_00036" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (0.6, -0.47, 1.94)
+            double3 xformOp:scale = (0.14, 0.175, 0.125)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.010398, 0.018913, 0.027755)]
+            rel material:binding = </Forklift/Looks/tyre>
+        }
+        def Cube "Part_00037" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (0.685, -0.47, 1.94)
+            double3 xformOp:scale = (0.024, 0.139, 0.08)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.923993, 0.91575, 0.812241)]
+            rel material:binding = </Forklift/Looks/white>
+        }
+        def Cube "Part_00038" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (0.51, -0.493, 1.68)
+            double3 xformOp:scale = (0.066, 0.07, 0.31)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(1.0, 0.529523, 0.016988)]
+            rel material:binding = </Forklift/Looks/amber>
+        }
+        def Cube "Part_00039" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (-0.62, -0.492, 1.143)
+            double3 xformOp:scale = (0.48, 0.076, 0.06)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.612066, 0.052842, 0.032876)]
+            rel material:binding = </Forklift/Looks/red>
+        }
+        def Cube "Part_00040" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (-0.88, -0.541, 0.83)
+            float3 xformOp:rotateXYZ = (0.0, 26.0, 0.0)
+            double3 xformOp:scale = (0.047, 0.012, 0.112)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(1.0, 0.529523, 0.016988)]
+            rel material:binding = </Forklift/Looks/amber>
+        }
+        def Cube "Part_00041" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (-0.74, -0.541, 0.83)
+            float3 xformOp:rotateXYZ = (0.0, 26.0, 0.0)
+            double3 xformOp:scale = (0.047, 0.012, 0.112)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(1.0, 0.529523, 0.016988)]
+            rel material:binding = </Forklift/Looks/amber>
+        }
+        def Cube "Part_00042" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (-0.6, -0.541, 0.83)
+            float3 xformOp:rotateXYZ = (0.0, 26.0, 0.0)
+            double3 xformOp:scale = (0.047, 0.012, 0.112)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(1.0, 0.529523, 0.016988)]
+            rel material:binding = </Forklift/Looks/amber>
+        }
+        def Cube "Part_00043" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (-0.78, -0.495, 1.56)
+            double3 xformOp:scale = (0.06, 0.06, 1.07)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+            rel material:binding = </Forklift/Looks/dark>
+        }
+        def Cube "Part_00044" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (0.57, -0.495, 1.56)
+            double3 xformOp:scale = (0.06, 0.06, 1.07)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+            rel material:binding = </Forklift/Looks/dark>
+        }
+        def Cube "Part_00045" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (-0.1, -0.495, 2.075)
+            double3 xformOp:scale = (1.5, 0.07, 0.09)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+            rel material:binding = </Forklift/Looks/dark>
+        }
+        def Xform "SteerR"
+        {
+            double3 xformOp:translate = (-0.76, -0.478, 0.253)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            def Cylinder "Part_00046" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double radius = 0.5
+                double height = 1
+                uniform token axis = "Z"
+                double3 xformOp:translate = (0.0, 0.0, 0.0)
+                float3 xformOp:rotateXYZ = (90.0, 0.0, 0.0)
+                double3 xformOp:scale = (0.506, 0.506, 0.182)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.010398, 0.018913, 0.027755)]
+                rel material:binding = </Forklift/Looks/tyre>
+            }
+            def Cylinder "Part_00047" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double radius = 0.5
+                double height = 1
+                uniform token axis = "Z"
+                double3 xformOp:translate = (0.0, 0.0, 0.0)
+                float3 xformOp:rotateXYZ = (90.0, 0.0, 0.0)
+                double3 xformOp:scale = (0.32384, 0.32384, 0.188)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.2468, 0.325037, 0.368591)]
+                rel material:binding = </Forklift/Looks/trim>
+            }
+            def Cylinder "Part_00048" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double radius = 0.5
+                double height = 1
+                uniform token axis = "Z"
+                double3 xformOp:translate = (0.0, 0.0, 0.0)
+                float3 xformOp:rotateXYZ = (90.0, 0.0, 0.0)
+                double3 xformOp:scale = (0.2024, 0.2024, 0.19)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.084642, 0.133209, 0.186989)]
+                rel material:binding = </Forklift/Looks/steel>
+            }
+            def Cylinder "Part_00049" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double radius = 0.5
+                double height = 1
+                uniform token axis = "Z"
+                double3 xformOp:translate = (0.0, 0.0, 0.0)
+                float3 xformOp:rotateXYZ = (90.0, 0.0, 0.0)
+                double3 xformOp:scale = (0.104, 0.104, 0.194)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(1.0, 0.529523, 0.016988)]
+                rel material:binding = </Forklift/Looks/amber>
+            }
+            def Cube "Part_00050" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (0.0, 0.0, 0.245)
+                float3 xformOp:rotateXYZ = (0.0, 0.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00051" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (0.063411, 0.0, 0.236652)
+                float3 xformOp:rotateXYZ = (0.0, 15.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00052" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (0.1225, 0.0, 0.212176)
+                float3 xformOp:rotateXYZ = (0.0, 30.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00053" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (0.173241, 0.0, 0.173241)
+                float3 xformOp:rotateXYZ = (0.0, 45.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00054" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (0.212176, 0.0, 0.1225)
+                float3 xformOp:rotateXYZ = (0.0, 60.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00055" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (0.236652, 0.0, 0.063411)
+                float3 xformOp:rotateXYZ = (0.0, 75.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00056" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (0.245, 0.0, 0.0)
+                float3 xformOp:rotateXYZ = (0.0, 90.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00057" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (0.236652, 0.0, -0.063411)
+                float3 xformOp:rotateXYZ = (0.0, 105.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00058" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (0.212176, 0.0, -0.1225)
+                float3 xformOp:rotateXYZ = (0.0, 120.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00059" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (0.173241, 0.0, -0.173241)
+                float3 xformOp:rotateXYZ = (0.0, 135.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00060" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (0.1225, 0.0, -0.212176)
+                float3 xformOp:rotateXYZ = (0.0, 150.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00061" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (0.063411, 0.0, -0.236652)
+                float3 xformOp:rotateXYZ = (0.0, 165.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00062" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (0.0, 0.0, -0.245)
+                float3 xformOp:rotateXYZ = (0.0, 180.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00063" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (-0.063411, 0.0, -0.236652)
+                float3 xformOp:rotateXYZ = (0.0, 195.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00064" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (-0.1225, 0.0, -0.212176)
+                float3 xformOp:rotateXYZ = (0.0, 210.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00065" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (-0.173241, 0.0, -0.173241)
+                float3 xformOp:rotateXYZ = (0.0, 225.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00066" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (-0.212176, 0.0, -0.1225)
+                float3 xformOp:rotateXYZ = (0.0, 240.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00067" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (-0.236652, 0.0, -0.063411)
+                float3 xformOp:rotateXYZ = (0.0, 255.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00068" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (-0.245, 0.0, -0.0)
+                float3 xformOp:rotateXYZ = (0.0, 270.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00069" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (-0.236652, 0.0, 0.063411)
+                float3 xformOp:rotateXYZ = (0.0, 285.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00070" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (-0.212176, 0.0, 0.1225)
+                float3 xformOp:rotateXYZ = (0.0, 300.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00071" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (-0.173241, 0.0, 0.173241)
+                float3 xformOp:rotateXYZ = (0.0, 315.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00072" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (-0.1225, 0.0, 0.212176)
+                float3 xformOp:rotateXYZ = (0.0, 330.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00073" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (-0.063411, 0.0, 0.236652)
+                float3 xformOp:rotateXYZ = (0.0, 345.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cylinder "Part_00074" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double radius = 0.5
+                double height = 1
+                uniform token axis = "Z"
+                double3 xformOp:translate = (0.11638, -0.094, 0.0)
+                float3 xformOp:rotateXYZ = (90.0, 0.0, 0.0)
+                double3 xformOp:scale = (0.032, 0.006, 0.032)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cylinder "Part_00075" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double radius = 0.5
+                double height = 1
+                uniform token axis = "Z"
+                double3 xformOp:translate = (0.05819, -0.094, 0.100788)
+                float3 xformOp:rotateXYZ = (90.0, 0.0, 0.0)
+                double3 xformOp:scale = (0.032, 0.006, 0.032)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cylinder "Part_00076" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double radius = 0.5
+                double height = 1
+                uniform token axis = "Z"
+                double3 xformOp:translate = (-0.05819, -0.094, 0.100788)
+                float3 xformOp:rotateXYZ = (90.0, 0.0, 0.0)
+                double3 xformOp:scale = (0.032, 0.006, 0.032)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cylinder "Part_00077" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double radius = 0.5
+                double height = 1
+                uniform token axis = "Z"
+                double3 xformOp:translate = (-0.11638, -0.094, 0.0)
+                float3 xformOp:rotateXYZ = (90.0, 0.0, 0.0)
+                double3 xformOp:scale = (0.032, 0.006, 0.032)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cylinder "Part_00078" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double radius = 0.5
+                double height = 1
+                uniform token axis = "Z"
+                double3 xformOp:translate = (-0.05819, -0.094, -0.100788)
+                float3 xformOp:rotateXYZ = (90.0, 0.0, 0.0)
+                double3 xformOp:scale = (0.032, 0.006, 0.032)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cylinder "Part_00079" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double radius = 0.5
+                double height = 1
+                uniform token axis = "Z"
+                double3 xformOp:translate = (0.05819, -0.094, -0.100788)
+                float3 xformOp:rotateXYZ = (90.0, 0.0, 0.0)
+                double3 xformOp:scale = (0.032, 0.006, 0.032)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+        }
+        def Xform "DriveR"
+        {
+            double3 xformOp:translate = (0.66, -0.478, 0.315)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            def Cylinder "Part_00080" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double radius = 0.5
+                double height = 1
+                uniform token axis = "Z"
+                double3 xformOp:translate = (0.0, 0.0, 0.0)
+                float3 xformOp:rotateXYZ = (90.0, 0.0, 0.0)
+                double3 xformOp:scale = (0.63, 0.63, 0.182)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.010398, 0.018913, 0.027755)]
+                rel material:binding = </Forklift/Looks/tyre>
+            }
+            def Cylinder "Part_00081" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double radius = 0.5
+                double height = 1
+                uniform token axis = "Z"
+                double3 xformOp:translate = (0.0, 0.0, 0.0)
+                float3 xformOp:rotateXYZ = (90.0, 0.0, 0.0)
+                double3 xformOp:scale = (0.4032, 0.4032, 0.188)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.2468, 0.325037, 0.368591)]
+                rel material:binding = </Forklift/Looks/trim>
+            }
+            def Cylinder "Part_00082" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double radius = 0.5
+                double height = 1
+                uniform token axis = "Z"
+                double3 xformOp:translate = (0.0, 0.0, 0.0)
+                float3 xformOp:rotateXYZ = (90.0, 0.0, 0.0)
+                double3 xformOp:scale = (0.252, 0.252, 0.19)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.084642, 0.133209, 0.186989)]
+                rel material:binding = </Forklift/Looks/steel>
+            }
+            def Cylinder "Part_00083" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double radius = 0.5
+                double height = 1
+                uniform token axis = "Z"
+                double3 xformOp:translate = (0.0, 0.0, 0.0)
+                float3 xformOp:rotateXYZ = (90.0, 0.0, 0.0)
+                double3 xformOp:scale = (0.104, 0.104, 0.194)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(1.0, 0.529523, 0.016988)]
+                rel material:binding = </Forklift/Looks/amber>
+            }
+            def Cube "Part_00084" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (0.0, 0.0, 0.307)
+                float3 xformOp:rotateXYZ = (0.0, 0.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00085" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (0.079457, 0.0, 0.296539)
+                float3 xformOp:rotateXYZ = (0.0, 15.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00086" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (0.1535, 0.0, 0.26587)
+                float3 xformOp:rotateXYZ = (0.0, 30.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00087" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (0.217082, 0.0, 0.217082)
+                float3 xformOp:rotateXYZ = (0.0, 45.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00088" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (0.26587, 0.0, 0.1535)
+                float3 xformOp:rotateXYZ = (0.0, 60.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00089" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (0.296539, 0.0, 0.079457)
+                float3 xformOp:rotateXYZ = (0.0, 75.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00090" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (0.307, 0.0, 0.0)
+                float3 xformOp:rotateXYZ = (0.0, 90.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00091" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (0.296539, 0.0, -0.079457)
+                float3 xformOp:rotateXYZ = (0.0, 105.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00092" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (0.26587, 0.0, -0.1535)
+                float3 xformOp:rotateXYZ = (0.0, 120.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00093" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (0.217082, 0.0, -0.217082)
+                float3 xformOp:rotateXYZ = (0.0, 135.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00094" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (0.1535, 0.0, -0.26587)
+                float3 xformOp:rotateXYZ = (0.0, 150.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00095" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (0.079457, 0.0, -0.296539)
+                float3 xformOp:rotateXYZ = (0.0, 165.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00096" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (0.0, 0.0, -0.307)
+                float3 xformOp:rotateXYZ = (0.0, 180.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00097" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (-0.079457, 0.0, -0.296539)
+                float3 xformOp:rotateXYZ = (0.0, 195.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00098" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (-0.1535, 0.0, -0.26587)
+                float3 xformOp:rotateXYZ = (0.0, 210.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00099" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (-0.217082, 0.0, -0.217082)
+                float3 xformOp:rotateXYZ = (0.0, 225.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00100" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (-0.26587, 0.0, -0.1535)
+                float3 xformOp:rotateXYZ = (0.0, 240.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00101" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (-0.296539, 0.0, -0.079457)
+                float3 xformOp:rotateXYZ = (0.0, 255.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00102" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (-0.307, 0.0, -0.0)
+                float3 xformOp:rotateXYZ = (0.0, 270.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00103" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (-0.296539, 0.0, 0.079457)
+                float3 xformOp:rotateXYZ = (0.0, 285.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00104" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (-0.26587, 0.0, 0.1535)
+                float3 xformOp:rotateXYZ = (0.0, 300.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00105" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (-0.217082, 0.0, 0.217082)
+                float3 xformOp:rotateXYZ = (0.0, 315.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00106" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (-0.1535, 0.0, 0.26587)
+                float3 xformOp:rotateXYZ = (0.0, 330.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00107" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (-0.079457, 0.0, 0.296539)
+                float3 xformOp:rotateXYZ = (0.0, 345.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cylinder "Part_00108" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double radius = 0.5
+                double height = 1
+                uniform token axis = "Z"
+                double3 xformOp:translate = (0.1449, -0.094, 0.0)
+                float3 xformOp:rotateXYZ = (90.0, 0.0, 0.0)
+                double3 xformOp:scale = (0.032, 0.006, 0.032)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cylinder "Part_00109" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double radius = 0.5
+                double height = 1
+                uniform token axis = "Z"
+                double3 xformOp:translate = (0.07245, -0.094, 0.125487)
+                float3 xformOp:rotateXYZ = (90.0, 0.0, 0.0)
+                double3 xformOp:scale = (0.032, 0.006, 0.032)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cylinder "Part_00110" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double radius = 0.5
+                double height = 1
+                uniform token axis = "Z"
+                double3 xformOp:translate = (-0.07245, -0.094, 0.125487)
+                float3 xformOp:rotateXYZ = (90.0, 0.0, 0.0)
+                double3 xformOp:scale = (0.032, 0.006, 0.032)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cylinder "Part_00111" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double radius = 0.5
+                double height = 1
+                uniform token axis = "Z"
+                double3 xformOp:translate = (-0.1449, -0.094, 0.0)
+                float3 xformOp:rotateXYZ = (90.0, 0.0, 0.0)
+                double3 xformOp:scale = (0.032, 0.006, 0.032)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cylinder "Part_00112" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double radius = 0.5
+                double height = 1
+                uniform token axis = "Z"
+                double3 xformOp:translate = (-0.07245, -0.094, -0.125487)
+                float3 xformOp:rotateXYZ = (90.0, 0.0, 0.0)
+                double3 xformOp:scale = (0.032, 0.006, 0.032)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cylinder "Part_00113" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double radius = 0.5
+                double height = 1
+                uniform token axis = "Z"
+                double3 xformOp:translate = (0.07245, -0.094, -0.125487)
+                float3 xformOp:rotateXYZ = (90.0, 0.0, 0.0)
+                double3 xformOp:scale = (0.032, 0.006, 0.032)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+        }
+        def Cube "Part_00114" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (-1.15, 0.35, 0.95)
+            double3 xformOp:scale = (0.04, 0.17, 0.08)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.612066, 0.052842, 0.032876)]
+            rel material:binding = </Forklift/Looks/red>
+        }
+        def Cube "Part_00115" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (-0.78, 0.526, 0.83)
+            double3 xformOp:scale = (0.5, 0.022, 0.115)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+            rel material:binding = </Forklift/Looks/dark>
+        }
+        def Cube "Part_00116" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (0.19, 0.46, 0.576)
+            double3 xformOp:scale = (0.99, 0.145, 0.22)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(1.0, 0.529523, 0.016988)]
+            rel material:binding = </Forklift/Looks/amber>
+        }
+        def Cube "Part_00117" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (-0.07, 0.502, 0.323)
+            double3 xformOp:scale = (0.58, 0.14, 0.045)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.2468, 0.325037, 0.368591)]
+            rel material:binding = </Forklift/Looks/trim>
+        }
+        def Cube "Part_00118" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (-0.32, 0.51, 0.349)
+            double3 xformOp:scale = (0.022, 0.116, 0.01)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.010398, 0.018913, 0.027755)]
+            rel material:binding = </Forklift/Looks/tyre>
+        }
+        def Cube "Part_00119" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (-0.25, 0.51, 0.349)
+            double3 xformOp:scale = (0.022, 0.116, 0.01)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.010398, 0.018913, 0.027755)]
+            rel material:binding = </Forklift/Looks/tyre>
+        }
+        def Cube "Part_00120" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (-0.18, 0.51, 0.349)
+            double3 xformOp:scale = (0.022, 0.116, 0.01)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.010398, 0.018913, 0.027755)]
+            rel material:binding = </Forklift/Looks/tyre>
+        }
+        def Cube "Part_00121" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (-0.11, 0.51, 0.349)
+            double3 xformOp:scale = (0.022, 0.116, 0.01)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.010398, 0.018913, 0.027755)]
+            rel material:binding = </Forklift/Looks/tyre>
+        }
+        def Cube "Part_00122" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (-0.04, 0.51, 0.349)
+            double3 xformOp:scale = (0.022, 0.116, 0.01)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.010398, 0.018913, 0.027755)]
+            rel material:binding = </Forklift/Looks/tyre>
+        }
+        def Cube "Part_00123" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (0.03, 0.51, 0.349)
+            double3 xformOp:scale = (0.022, 0.116, 0.01)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.010398, 0.018913, 0.027755)]
+            rel material:binding = </Forklift/Looks/tyre>
+        }
+        def Cube "Part_00124" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (0.1, 0.51, 0.349)
+            double3 xformOp:scale = (0.022, 0.116, 0.01)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.010398, 0.018913, 0.027755)]
+            rel material:binding = </Forklift/Looks/tyre>
+        }
+        def Cube "Part_00125" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (0.17, 0.51, 0.349)
+            double3 xformOp:scale = (0.022, 0.116, 0.01)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.010398, 0.018913, 0.027755)]
+            rel material:binding = </Forklift/Looks/tyre>
+        }
+        def Cube "Part_00126" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (0.61, 0.472, 0.701)
+            double3 xformOp:scale = (0.53, 0.172, 0.09)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(1.0, 0.529523, 0.016988)]
+            rel material:binding = </Forklift/Looks/amber>
+        }
+        def Cube "Part_00127" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (0.6, 0.47, 1.94)
+            double3 xformOp:scale = (0.14, 0.175, 0.125)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.010398, 0.018913, 0.027755)]
+            rel material:binding = </Forklift/Looks/tyre>
+        }
+        def Cube "Part_00128" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (0.685, 0.47, 1.94)
+            double3 xformOp:scale = (0.024, 0.139, 0.08)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.923993, 0.91575, 0.812241)]
+            rel material:binding = </Forklift/Looks/white>
+        }
+        def Cube "Part_00129" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (0.51, 0.493, 1.68)
+            double3 xformOp:scale = (0.066, 0.07, 0.31)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(1.0, 0.529523, 0.016988)]
+            rel material:binding = </Forklift/Looks/amber>
+        }
+        def Cube "Part_00130" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (-0.62, 0.492, 1.143)
+            double3 xformOp:scale = (0.48, 0.076, 0.06)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.612066, 0.052842, 0.032876)]
+            rel material:binding = </Forklift/Looks/red>
+        }
+        def Cube "Part_00131" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (-0.88, 0.541, 0.83)
+            float3 xformOp:rotateXYZ = (0.0, 26.0, 0.0)
+            double3 xformOp:scale = (0.047, 0.012, 0.112)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(1.0, 0.529523, 0.016988)]
+            rel material:binding = </Forklift/Looks/amber>
+        }
+        def Cube "Part_00132" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (-0.74, 0.541, 0.83)
+            float3 xformOp:rotateXYZ = (0.0, 26.0, 0.0)
+            double3 xformOp:scale = (0.047, 0.012, 0.112)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(1.0, 0.529523, 0.016988)]
+            rel material:binding = </Forklift/Looks/amber>
+        }
+        def Cube "Part_00133" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (-0.6, 0.541, 0.83)
+            float3 xformOp:rotateXYZ = (0.0, 26.0, 0.0)
+            double3 xformOp:scale = (0.047, 0.012, 0.112)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(1.0, 0.529523, 0.016988)]
+            rel material:binding = </Forklift/Looks/amber>
+        }
+        def Cube "Part_00134" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (-0.78, 0.495, 1.56)
+            double3 xformOp:scale = (0.06, 0.06, 1.07)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+            rel material:binding = </Forklift/Looks/dark>
+        }
+        def Cube "Part_00135" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (0.57, 0.495, 1.56)
+            double3 xformOp:scale = (0.06, 0.06, 1.07)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+            rel material:binding = </Forklift/Looks/dark>
+        }
+        def Cube "Part_00136" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (-0.1, 0.495, 2.075)
+            double3 xformOp:scale = (1.5, 0.07, 0.09)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+            rel material:binding = </Forklift/Looks/dark>
+        }
+        def Xform "SteerL"
+        {
+            double3 xformOp:translate = (-0.76, 0.478, 0.253)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            def Cylinder "Part_00137" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double radius = 0.5
+                double height = 1
+                uniform token axis = "Z"
+                double3 xformOp:translate = (0.0, 0.0, 0.0)
+                float3 xformOp:rotateXYZ = (90.0, 0.0, 0.0)
+                double3 xformOp:scale = (0.506, 0.506, 0.182)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.010398, 0.018913, 0.027755)]
+                rel material:binding = </Forklift/Looks/tyre>
+            }
+            def Cylinder "Part_00138" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double radius = 0.5
+                double height = 1
+                uniform token axis = "Z"
+                double3 xformOp:translate = (0.0, 0.0, 0.0)
+                float3 xformOp:rotateXYZ = (90.0, 0.0, 0.0)
+                double3 xformOp:scale = (0.32384, 0.32384, 0.188)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.2468, 0.325037, 0.368591)]
+                rel material:binding = </Forklift/Looks/trim>
+            }
+            def Cylinder "Part_00139" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double radius = 0.5
+                double height = 1
+                uniform token axis = "Z"
+                double3 xformOp:translate = (0.0, 0.0, 0.0)
+                float3 xformOp:rotateXYZ = (90.0, 0.0, 0.0)
+                double3 xformOp:scale = (0.2024, 0.2024, 0.19)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.084642, 0.133209, 0.186989)]
+                rel material:binding = </Forklift/Looks/steel>
+            }
+            def Cylinder "Part_00140" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double radius = 0.5
+                double height = 1
+                uniform token axis = "Z"
+                double3 xformOp:translate = (0.0, 0.0, 0.0)
+                float3 xformOp:rotateXYZ = (90.0, 0.0, 0.0)
+                double3 xformOp:scale = (0.104, 0.104, 0.194)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(1.0, 0.529523, 0.016988)]
+                rel material:binding = </Forklift/Looks/amber>
+            }
+            def Cube "Part_00141" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (0.0, 0.0, 0.245)
+                float3 xformOp:rotateXYZ = (0.0, 0.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00142" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (0.063411, 0.0, 0.236652)
+                float3 xformOp:rotateXYZ = (0.0, 15.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00143" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (0.1225, 0.0, 0.212176)
+                float3 xformOp:rotateXYZ = (0.0, 30.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00144" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (0.173241, 0.0, 0.173241)
+                float3 xformOp:rotateXYZ = (0.0, 45.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00145" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (0.212176, 0.0, 0.1225)
+                float3 xformOp:rotateXYZ = (0.0, 60.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00146" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (0.236652, 0.0, 0.063411)
+                float3 xformOp:rotateXYZ = (0.0, 75.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00147" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (0.245, 0.0, 0.0)
+                float3 xformOp:rotateXYZ = (0.0, 90.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00148" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (0.236652, 0.0, -0.063411)
+                float3 xformOp:rotateXYZ = (0.0, 105.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00149" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (0.212176, 0.0, -0.1225)
+                float3 xformOp:rotateXYZ = (0.0, 120.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00150" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (0.173241, 0.0, -0.173241)
+                float3 xformOp:rotateXYZ = (0.0, 135.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00151" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (0.1225, 0.0, -0.212176)
+                float3 xformOp:rotateXYZ = (0.0, 150.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00152" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (0.063411, 0.0, -0.236652)
+                float3 xformOp:rotateXYZ = (0.0, 165.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00153" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (0.0, 0.0, -0.245)
+                float3 xformOp:rotateXYZ = (0.0, 180.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00154" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (-0.063411, 0.0, -0.236652)
+                float3 xformOp:rotateXYZ = (0.0, 195.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00155" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (-0.1225, 0.0, -0.212176)
+                float3 xformOp:rotateXYZ = (0.0, 210.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00156" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (-0.173241, 0.0, -0.173241)
+                float3 xformOp:rotateXYZ = (0.0, 225.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00157" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (-0.212176, 0.0, -0.1225)
+                float3 xformOp:rotateXYZ = (0.0, 240.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00158" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (-0.236652, 0.0, -0.063411)
+                float3 xformOp:rotateXYZ = (0.0, 255.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00159" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (-0.245, 0.0, -0.0)
+                float3 xformOp:rotateXYZ = (0.0, 270.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00160" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (-0.236652, 0.0, 0.063411)
+                float3 xformOp:rotateXYZ = (0.0, 285.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00161" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (-0.212176, 0.0, 0.1225)
+                float3 xformOp:rotateXYZ = (0.0, 300.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00162" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (-0.173241, 0.0, 0.173241)
+                float3 xformOp:rotateXYZ = (0.0, 315.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00163" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (-0.1225, 0.0, 0.212176)
+                float3 xformOp:rotateXYZ = (0.0, 330.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00164" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (-0.063411, 0.0, 0.236652)
+                float3 xformOp:rotateXYZ = (0.0, 345.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cylinder "Part_00165" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double radius = 0.5
+                double height = 1
+                uniform token axis = "Z"
+                double3 xformOp:translate = (0.11638, 0.094, 0.0)
+                float3 xformOp:rotateXYZ = (90.0, 0.0, 0.0)
+                double3 xformOp:scale = (0.032, 0.006, 0.032)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cylinder "Part_00166" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double radius = 0.5
+                double height = 1
+                uniform token axis = "Z"
+                double3 xformOp:translate = (0.05819, 0.094, 0.100788)
+                float3 xformOp:rotateXYZ = (90.0, 0.0, 0.0)
+                double3 xformOp:scale = (0.032, 0.006, 0.032)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cylinder "Part_00167" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double radius = 0.5
+                double height = 1
+                uniform token axis = "Z"
+                double3 xformOp:translate = (-0.05819, 0.094, 0.100788)
+                float3 xformOp:rotateXYZ = (90.0, 0.0, 0.0)
+                double3 xformOp:scale = (0.032, 0.006, 0.032)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cylinder "Part_00168" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double radius = 0.5
+                double height = 1
+                uniform token axis = "Z"
+                double3 xformOp:translate = (-0.11638, 0.094, 0.0)
+                float3 xformOp:rotateXYZ = (90.0, 0.0, 0.0)
+                double3 xformOp:scale = (0.032, 0.006, 0.032)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cylinder "Part_00169" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double radius = 0.5
+                double height = 1
+                uniform token axis = "Z"
+                double3 xformOp:translate = (-0.05819, 0.094, -0.100788)
+                float3 xformOp:rotateXYZ = (90.0, 0.0, 0.0)
+                double3 xformOp:scale = (0.032, 0.006, 0.032)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cylinder "Part_00170" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double radius = 0.5
+                double height = 1
+                uniform token axis = "Z"
+                double3 xformOp:translate = (0.05819, 0.094, -0.100788)
+                float3 xformOp:rotateXYZ = (90.0, 0.0, 0.0)
+                double3 xformOp:scale = (0.032, 0.006, 0.032)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+        }
+        def Xform "DriveL"
+        {
+            double3 xformOp:translate = (0.66, 0.478, 0.315)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            def Cylinder "Part_00171" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double radius = 0.5
+                double height = 1
+                uniform token axis = "Z"
+                double3 xformOp:translate = (0.0, 0.0, 0.0)
+                float3 xformOp:rotateXYZ = (90.0, 0.0, 0.0)
+                double3 xformOp:scale = (0.63, 0.63, 0.182)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.010398, 0.018913, 0.027755)]
+                rel material:binding = </Forklift/Looks/tyre>
+            }
+            def Cylinder "Part_00172" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double radius = 0.5
+                double height = 1
+                uniform token axis = "Z"
+                double3 xformOp:translate = (0.0, 0.0, 0.0)
+                float3 xformOp:rotateXYZ = (90.0, 0.0, 0.0)
+                double3 xformOp:scale = (0.4032, 0.4032, 0.188)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.2468, 0.325037, 0.368591)]
+                rel material:binding = </Forklift/Looks/trim>
+            }
+            def Cylinder "Part_00173" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double radius = 0.5
+                double height = 1
+                uniform token axis = "Z"
+                double3 xformOp:translate = (0.0, 0.0, 0.0)
+                float3 xformOp:rotateXYZ = (90.0, 0.0, 0.0)
+                double3 xformOp:scale = (0.252, 0.252, 0.19)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.084642, 0.133209, 0.186989)]
+                rel material:binding = </Forklift/Looks/steel>
+            }
+            def Cylinder "Part_00174" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double radius = 0.5
+                double height = 1
+                uniform token axis = "Z"
+                double3 xformOp:translate = (0.0, 0.0, 0.0)
+                float3 xformOp:rotateXYZ = (90.0, 0.0, 0.0)
+                double3 xformOp:scale = (0.104, 0.104, 0.194)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(1.0, 0.529523, 0.016988)]
+                rel material:binding = </Forklift/Looks/amber>
+            }
+            def Cube "Part_00175" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (0.0, 0.0, 0.307)
+                float3 xformOp:rotateXYZ = (0.0, 0.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00176" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (0.079457, 0.0, 0.296539)
+                float3 xformOp:rotateXYZ = (0.0, 15.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00177" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (0.1535, 0.0, 0.26587)
+                float3 xformOp:rotateXYZ = (0.0, 30.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00178" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (0.217082, 0.0, 0.217082)
+                float3 xformOp:rotateXYZ = (0.0, 45.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00179" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (0.26587, 0.0, 0.1535)
+                float3 xformOp:rotateXYZ = (0.0, 60.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00180" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (0.296539, 0.0, 0.079457)
+                float3 xformOp:rotateXYZ = (0.0, 75.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00181" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (0.307, 0.0, 0.0)
+                float3 xformOp:rotateXYZ = (0.0, 90.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00182" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (0.296539, 0.0, -0.079457)
+                float3 xformOp:rotateXYZ = (0.0, 105.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00183" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (0.26587, 0.0, -0.1535)
+                float3 xformOp:rotateXYZ = (0.0, 120.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00184" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (0.217082, 0.0, -0.217082)
+                float3 xformOp:rotateXYZ = (0.0, 135.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00185" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (0.1535, 0.0, -0.26587)
+                float3 xformOp:rotateXYZ = (0.0, 150.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00186" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (0.079457, 0.0, -0.296539)
+                float3 xformOp:rotateXYZ = (0.0, 165.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00187" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (0.0, 0.0, -0.307)
+                float3 xformOp:rotateXYZ = (0.0, 180.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00188" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (-0.079457, 0.0, -0.296539)
+                float3 xformOp:rotateXYZ = (0.0, 195.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00189" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (-0.1535, 0.0, -0.26587)
+                float3 xformOp:rotateXYZ = (0.0, 210.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00190" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (-0.217082, 0.0, -0.217082)
+                float3 xformOp:rotateXYZ = (0.0, 225.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00191" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (-0.26587, 0.0, -0.1535)
+                float3 xformOp:rotateXYZ = (0.0, 240.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00192" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (-0.296539, 0.0, -0.079457)
+                float3 xformOp:rotateXYZ = (0.0, 255.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00193" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (-0.307, 0.0, -0.0)
+                float3 xformOp:rotateXYZ = (0.0, 270.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00194" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (-0.296539, 0.0, 0.079457)
+                float3 xformOp:rotateXYZ = (0.0, 285.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00195" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (-0.26587, 0.0, 0.1535)
+                float3 xformOp:rotateXYZ = (0.0, 300.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00196" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (-0.217082, 0.0, 0.217082)
+                float3 xformOp:rotateXYZ = (0.0, 315.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00197" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (-0.1535, 0.0, 0.26587)
+                float3 xformOp:rotateXYZ = (0.0, 330.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cube "Part_00198" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (-0.079457, 0.0, 0.296539)
+                float3 xformOp:rotateXYZ = (0.0, 345.0, 0.0)
+                double3 xformOp:scale = (0.035, 0.178, 0.016)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cylinder "Part_00199" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double radius = 0.5
+                double height = 1
+                uniform token axis = "Z"
+                double3 xformOp:translate = (0.1449, 0.094, 0.0)
+                float3 xformOp:rotateXYZ = (90.0, 0.0, 0.0)
+                double3 xformOp:scale = (0.032, 0.006, 0.032)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cylinder "Part_00200" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double radius = 0.5
+                double height = 1
+                uniform token axis = "Z"
+                double3 xformOp:translate = (0.07245, 0.094, 0.125487)
+                float3 xformOp:rotateXYZ = (90.0, 0.0, 0.0)
+                double3 xformOp:scale = (0.032, 0.006, 0.032)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cylinder "Part_00201" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double radius = 0.5
+                double height = 1
+                uniform token axis = "Z"
+                double3 xformOp:translate = (-0.07245, 0.094, 0.125487)
+                float3 xformOp:rotateXYZ = (90.0, 0.0, 0.0)
+                double3 xformOp:scale = (0.032, 0.006, 0.032)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cylinder "Part_00202" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double radius = 0.5
+                double height = 1
+                uniform token axis = "Z"
+                double3 xformOp:translate = (-0.1449, 0.094, 0.0)
+                float3 xformOp:rotateXYZ = (90.0, 0.0, 0.0)
+                double3 xformOp:scale = (0.032, 0.006, 0.032)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cylinder "Part_00203" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double radius = 0.5
+                double height = 1
+                uniform token axis = "Z"
+                double3 xformOp:translate = (-0.07245, 0.094, -0.125487)
+                float3 xformOp:rotateXYZ = (90.0, 0.0, 0.0)
+                double3 xformOp:scale = (0.032, 0.006, 0.032)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+            def Cylinder "Part_00204" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double radius = 0.5
+                double height = 1
+                uniform token axis = "Z"
+                double3 xformOp:translate = (0.07245, 0.094, -0.125487)
+                float3 xformOp:rotateXYZ = (90.0, 0.0, 0.0)
+                double3 xformOp:scale = (0.032, 0.006, 0.032)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                rel material:binding = </Forklift/Looks/dark>
+            }
+        }
+        def Cube "Part_00205" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (-0.75, 0.0, 2.085)
+            double3 xformOp:scale = (0.09, 1.0, 0.06)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+            rel material:binding = </Forklift/Looks/dark>
+        }
+        def Cube "Part_00206" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (-0.47, 0.0, 2.085)
+            double3 xformOp:scale = (0.09, 1.0, 0.06)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+            rel material:binding = </Forklift/Looks/dark>
+        }
+        def Cube "Part_00207" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (-0.19, 0.0, 2.085)
+            double3 xformOp:scale = (0.09, 1.0, 0.06)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+            rel material:binding = </Forklift/Looks/dark>
+        }
+        def Cube "Part_00208" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (0.09, 0.0, 2.085)
+            double3 xformOp:scale = (0.09, 1.0, 0.06)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+            rel material:binding = </Forklift/Looks/dark>
+        }
+        def Cube "Part_00209" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (0.37, 0.0, 2.085)
+            double3 xformOp:scale = (0.09, 1.0, 0.06)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+            rel material:binding = </Forklift/Looks/dark>
+        }
+        def Cube "Part_00210" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (0.59, 0.0, 2.085)
+            double3 xformOp:scale = (0.09, 1.0, 0.06)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+            rel material:binding = </Forklift/Looks/dark>
+        }
+        def Cube "Guard" (prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (-0.09, 0.0, 2.04)
+            double3 xformOp:scale = (1.48, 1.04, 0.045)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.084642, 0.133209, 0.186989)]
+            custom bool rf:occluder = true
+            rel material:binding = </Forklift/Looks/steel>
+        }
+        def Cylinder "Part_00212" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double radius = 0.5
+            double height = 1
+            uniform token axis = "Z"
+            double3 xformOp:translate = (-0.52, 0.0, 2.163)
+            double3 xformOp:scale = (0.1, 0.1, 0.09)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.907547, 0.263175, 0.015175)]
+            rel material:binding = </Forklift/Looks/orange>
+        }
+        def Cube "Part_00213" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (-0.21, 0.0, 0.78)
+            double3 xformOp:scale = (0.33, 0.41, 0.27)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.084642, 0.133209, 0.186989)]
+            rel material:binding = </Forklift/Looks/steel>
+        }
+        def Cube "Part_00214" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (-0.17, 0.0, 0.95)
+            double3 xformOp:scale = (0.47, 0.55, 0.12)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.010398, 0.018913, 0.027755)]
+            rel material:binding = </Forklift/Looks/tyre>
+        }
+        def Cube "Part_00215" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (-0.41, 0.0, 1.21)
+            float3 xformOp:rotateXYZ = (0.0, -10.0, 0.0)
+            double3 xformOp:scale = (0.1, 0.55, 0.54)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.010398, 0.018913, 0.027755)]
+            rel material:binding = </Forklift/Looks/tyre>
+        }
+        def Cylinder "Part_00216" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double radius = 0.5
+            double height = 1
+            uniform token axis = "Z"
+            double3 xformOp:translate = (0.4, 0.0, 0.98)
+            float3 xformOp:rotateXYZ = (0.0, -16.0, 0.0)
+            double3 xformOp:scale = (0.085, 0.085, 0.6)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+            rel material:binding = </Forklift/Looks/dark>
+        }
+        def Cube "Part_00217" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (0.45, 0.0, 1.28)
+            float3 xformOp:rotateXYZ = (0.0, 0.0, 0.0)
+            double3 xformOp:scale = (0.024, 0.047, 0.024)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.010398, 0.018913, 0.027755)]
+            rel material:binding = </Forklift/Looks/tyre>
+        }
+        def Cube "Part_00218" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (0.443148, 0.043262, 1.28)
+            float3 xformOp:rotateXYZ = (0.0, 0.0, 18.0)
+            double3 xformOp:scale = (0.024, 0.047, 0.024)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.010398, 0.018913, 0.027755)]
+            rel material:binding = </Forklift/Looks/tyre>
+        }
+        def Cube "Part_00219" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (0.423262, 0.08229, 1.28)
+            float3 xformOp:rotateXYZ = (0.0, 0.0, 36.0)
+            double3 xformOp:scale = (0.024, 0.047, 0.024)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.010398, 0.018913, 0.027755)]
+            rel material:binding = </Forklift/Looks/tyre>
+        }
+        def Cube "Part_00220" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (0.39229, 0.113262, 1.28)
+            float3 xformOp:rotateXYZ = (0.0, 0.0, 54.0)
+            double3 xformOp:scale = (0.024, 0.047, 0.024)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.010398, 0.018913, 0.027755)]
+            rel material:binding = </Forklift/Looks/tyre>
+        }
+        def Cube "Part_00221" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (0.353262, 0.133148, 1.28)
+            float3 xformOp:rotateXYZ = (0.0, 0.0, 72.0)
+            double3 xformOp:scale = (0.024, 0.047, 0.024)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.010398, 0.018913, 0.027755)]
+            rel material:binding = </Forklift/Looks/tyre>
+        }
+        def Cube "Part_00222" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (0.31, 0.14, 1.28)
+            float3 xformOp:rotateXYZ = (0.0, 0.0, 90.0)
+            double3 xformOp:scale = (0.024, 0.047, 0.024)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.010398, 0.018913, 0.027755)]
+            rel material:binding = </Forklift/Looks/tyre>
+        }
+        def Cube "Part_00223" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (0.266738, 0.133148, 1.28)
+            float3 xformOp:rotateXYZ = (0.0, 0.0, 108.0)
+            double3 xformOp:scale = (0.024, 0.047, 0.024)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.010398, 0.018913, 0.027755)]
+            rel material:binding = </Forklift/Looks/tyre>
+        }
+        def Cube "Part_00224" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (0.22771, 0.113262, 1.28)
+            float3 xformOp:rotateXYZ = (0.0, 0.0, 126.0)
+            double3 xformOp:scale = (0.024, 0.047, 0.024)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.010398, 0.018913, 0.027755)]
+            rel material:binding = </Forklift/Looks/tyre>
+        }
+        def Cube "Part_00225" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (0.196738, 0.08229, 1.28)
+            float3 xformOp:rotateXYZ = (0.0, 0.0, 144.0)
+            double3 xformOp:scale = (0.024, 0.047, 0.024)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.010398, 0.018913, 0.027755)]
+            rel material:binding = </Forklift/Looks/tyre>
+        }
+        def Cube "Part_00226" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (0.176852, 0.043262, 1.28)
+            float3 xformOp:rotateXYZ = (0.0, 0.0, 162.0)
+            double3 xformOp:scale = (0.024, 0.047, 0.024)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.010398, 0.018913, 0.027755)]
+            rel material:binding = </Forklift/Looks/tyre>
+        }
+        def Cube "Part_00227" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (0.17, 0.0, 1.28)
+            float3 xformOp:rotateXYZ = (0.0, 0.0, 180.0)
+            double3 xformOp:scale = (0.024, 0.047, 0.024)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.010398, 0.018913, 0.027755)]
+            rel material:binding = </Forklift/Looks/tyre>
+        }
+        def Cube "Part_00228" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (0.176852, -0.043262, 1.28)
+            float3 xformOp:rotateXYZ = (0.0, 0.0, 198.0)
+            double3 xformOp:scale = (0.024, 0.047, 0.024)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.010398, 0.018913, 0.027755)]
+            rel material:binding = </Forklift/Looks/tyre>
+        }
+        def Cube "Part_00229" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (0.196738, -0.08229, 1.28)
+            float3 xformOp:rotateXYZ = (0.0, 0.0, 216.0)
+            double3 xformOp:scale = (0.024, 0.047, 0.024)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.010398, 0.018913, 0.027755)]
+            rel material:binding = </Forklift/Looks/tyre>
+        }
+        def Cube "Part_00230" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (0.22771, -0.113262, 1.28)
+            float3 xformOp:rotateXYZ = (0.0, 0.0, 234.0)
+            double3 xformOp:scale = (0.024, 0.047, 0.024)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.010398, 0.018913, 0.027755)]
+            rel material:binding = </Forklift/Looks/tyre>
+        }
+        def Cube "Part_00231" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (0.266738, -0.133148, 1.28)
+            float3 xformOp:rotateXYZ = (0.0, 0.0, 252.0)
+            double3 xformOp:scale = (0.024, 0.047, 0.024)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.010398, 0.018913, 0.027755)]
+            rel material:binding = </Forklift/Looks/tyre>
+        }
+        def Cube "Part_00232" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (0.31, -0.14, 1.28)
+            float3 xformOp:rotateXYZ = (0.0, 0.0, 270.0)
+            double3 xformOp:scale = (0.024, 0.047, 0.024)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.010398, 0.018913, 0.027755)]
+            rel material:binding = </Forklift/Looks/tyre>
+        }
+        def Cube "Part_00233" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (0.353262, -0.133148, 1.28)
+            float3 xformOp:rotateXYZ = (0.0, 0.0, 288.0)
+            double3 xformOp:scale = (0.024, 0.047, 0.024)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.010398, 0.018913, 0.027755)]
+            rel material:binding = </Forklift/Looks/tyre>
+        }
+        def Cube "Part_00234" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (0.39229, -0.113262, 1.28)
+            float3 xformOp:rotateXYZ = (0.0, 0.0, 306.0)
+            double3 xformOp:scale = (0.024, 0.047, 0.024)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.010398, 0.018913, 0.027755)]
+            rel material:binding = </Forklift/Looks/tyre>
+        }
+        def Cube "Part_00235" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (0.423262, -0.08229, 1.28)
+            float3 xformOp:rotateXYZ = (0.0, 0.0, 324.0)
+            double3 xformOp:scale = (0.024, 0.047, 0.024)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.010398, 0.018913, 0.027755)]
+            rel material:binding = </Forklift/Looks/tyre>
+        }
+        def Cube "Part_00236" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (0.443148, -0.043262, 1.28)
+            float3 xformOp:rotateXYZ = (0.0, 0.0, 342.0)
+            double3 xformOp:scale = (0.024, 0.047, 0.024)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.010398, 0.018913, 0.027755)]
+            rel material:binding = </Forklift/Looks/tyre>
+        }
+        def Cube "Part_00237" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (0.31, 0.0, 1.28)
+            double3 xformOp:scale = (0.028, 0.27, 0.024)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.084642, 0.133209, 0.186989)]
+            rel material:binding = </Forklift/Looks/steel>
+        }
+        def Cube "Part_00238" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (0.31, 0.0, 1.28)
+            double3 xformOp:scale = (0.27, 0.028, 0.024)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.084642, 0.133209, 0.186989)]
+            rel material:binding = </Forklift/Looks/steel>
+        }
+        def Cylinder "Part_00239" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double radius = 0.5
+            double height = 1
+            uniform token axis = "Z"
+            double3 xformOp:translate = (0.14, -0.31, 1.035)
+            double3 xformOp:scale = (0.019, 0.019, 0.25)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.2468, 0.325037, 0.368591)]
+            rel material:binding = </Forklift/Looks/trim>
+        }
+        def Sphere "Part_00240" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double radius = 0.5
+            double3 xformOp:translate = (0.14, -0.31, 1.17)
+            double3 xformOp:scale = (0.054, 0.054, 0.056)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+            rel material:binding = </Forklift/Looks/dark>
+        }
+        def Cylinder "Part_00241" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double radius = 0.5
+            double height = 1
+            uniform token axis = "Z"
+            double3 xformOp:translate = (0.212, -0.31, 1.035)
+            double3 xformOp:scale = (0.019, 0.019, 0.25)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.2468, 0.325037, 0.368591)]
+            rel material:binding = </Forklift/Looks/trim>
+        }
+        def Sphere "Part_00242" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double radius = 0.5
+            double3 xformOp:translate = (0.212, -0.31, 1.17)
+            double3 xformOp:scale = (0.054, 0.054, 0.056)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+            rel material:binding = </Forklift/Looks/dark>
+        }
+        def Cylinder "Part_00243" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double radius = 0.5
+            double height = 1
+            uniform token axis = "Z"
+            double3 xformOp:translate = (0.284, -0.31, 1.035)
+            double3 xformOp:scale = (0.019, 0.019, 0.25)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.2468, 0.325037, 0.368591)]
+            rel material:binding = </Forklift/Looks/trim>
+        }
+        def Sphere "Part_00244" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double radius = 0.5
+            double3 xformOp:translate = (0.284, -0.31, 1.17)
+            double3 xformOp:scale = (0.054, 0.054, 0.056)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+            rel material:binding = </Forklift/Looks/dark>
+        }
+        def Cube "Part_00245" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (-1.143, 0.0, 0.78)
+            double3 xformOp:scale = (0.009, 0.47, 0.026)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+            rel material:binding = </Forklift/Looks/dark>
+        }
+        def Cube "Part_00246" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (-1.143, 0.0, 0.829)
+            double3 xformOp:scale = (0.009, 0.47, 0.026)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+            rel material:binding = </Forklift/Looks/dark>
+        }
+        def Cube "Part_00247" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (-1.143, 0.0, 0.878)
+            double3 xformOp:scale = (0.009, 0.47, 0.026)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+            rel material:binding = </Forklift/Looks/dark>
+        }
+        def Cube "Part_00248" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (-1.143, 0.0, 0.927)
+            double3 xformOp:scale = (0.009, 0.47, 0.026)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+            rel material:binding = </Forklift/Looks/dark>
+        }
+        def Cube "Part_00249" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (-1.143, 0.0, 0.976)
+            double3 xformOp:scale = (0.009, 0.47, 0.026)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+            rel material:binding = </Forklift/Looks/dark>
+        }
+        def Cube "Part_00250" (prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (0.92, -0.39, 1.157)
+            double3 xformOp:scale = (0.145, 0.106, 1.95)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+            custom bool rf:occluder = true
+            rel material:binding = </Forklift/Looks/dark>
+        }
+        def Cube "Part_00251" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (0.995, -0.39, 1.16)
+            double3 xformOp:scale = (0.02, 0.04, 1.88)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.2468, 0.325037, 0.368591)]
+            rel material:binding = </Forklift/Looks/trim>
+        }
+        def Cylinder "Part_00252" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double radius = 0.5
+            double height = 1
+            uniform token axis = "Z"
+            double3 xformOp:translate = (0.92, -0.255, 1.19)
+            double3 xformOp:scale = (0.065, 0.065, 1.54)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.084642, 0.133209, 0.186989)]
+            rel material:binding = </Forklift/Looks/steel>
+        }
+        def Cylinder "Part_00253" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double radius = 0.5
+            double height = 1
+            uniform token axis = "Z"
+            double3 xformOp:translate = (0.92, -0.255, 1.65)
+            double3 xformOp:scale = (0.042, 0.042, 0.74)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.2468, 0.325037, 0.368591)]
+            rel material:binding = </Forklift/Looks/trim>
+        }
+        def Cube "Part_00254" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (0.99, -0.314, 1.17)
+            double3 xformOp:scale = (0.025, 0.027, 1.85)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.010398, 0.018913, 0.027755)]
+            rel material:binding = </Forklift/Looks/tyre>
+        }
+        def Cylinder "Part_00255" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double radius = 0.5
+            double height = 1
+            uniform token axis = "Z"
+            double3 xformOp:translate = (0.94, -0.314, 2.012)
+            float3 xformOp:rotateXYZ = (90.0, 0.0, 0.0)
+            double3 xformOp:scale = (0.133, 0.042, 0.133)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.2468, 0.325037, 0.368591)]
+            rel material:binding = </Forklift/Looks/trim>
+        }
+        def Cube "Part_00256" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (0.62, -0.45, 1.95)
+            double3 xformOp:scale = (0.12, 0.15, 0.092)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.923993, 0.91575, 0.812241)]
+            rel material:binding = </Forklift/Looks/white>
+        }
+        def Cube "Part_00257" (prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (0.92, 0.39, 1.157)
+            double3 xformOp:scale = (0.145, 0.106, 1.95)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+            custom bool rf:occluder = true
+            rel material:binding = </Forklift/Looks/dark>
+        }
+        def Cube "Part_00258" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (0.995, 0.39, 1.16)
+            double3 xformOp:scale = (0.02, 0.04, 1.88)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.2468, 0.325037, 0.368591)]
+            rel material:binding = </Forklift/Looks/trim>
+        }
+        def Cylinder "Part_00259" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double radius = 0.5
+            double height = 1
+            uniform token axis = "Z"
+            double3 xformOp:translate = (0.92, 0.255, 1.19)
+            double3 xformOp:scale = (0.065, 0.065, 1.54)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.084642, 0.133209, 0.186989)]
+            rel material:binding = </Forklift/Looks/steel>
+        }
+        def Cylinder "Part_00260" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double radius = 0.5
+            double height = 1
+            uniform token axis = "Z"
+            double3 xformOp:translate = (0.92, 0.255, 1.65)
+            double3 xformOp:scale = (0.042, 0.042, 0.74)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.2468, 0.325037, 0.368591)]
+            rel material:binding = </Forklift/Looks/trim>
+        }
+        def Cube "Part_00261" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (0.99, 0.314, 1.17)
+            double3 xformOp:scale = (0.025, 0.027, 1.85)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.010398, 0.018913, 0.027755)]
+            rel material:binding = </Forklift/Looks/tyre>
+        }
+        def Cylinder "Part_00262" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double radius = 0.5
+            double height = 1
+            uniform token axis = "Z"
+            double3 xformOp:translate = (0.94, 0.314, 2.012)
+            float3 xformOp:rotateXYZ = (90.0, 0.0, 0.0)
+            double3 xformOp:scale = (0.133, 0.042, 0.133)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.2468, 0.325037, 0.368591)]
+            rel material:binding = </Forklift/Looks/trim>
+        }
+        def Cube "Part_00263" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (0.62, 0.45, 1.95)
+            double3 xformOp:scale = (0.12, 0.15, 0.092)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.923993, 0.91575, 0.812241)]
+            rel material:binding = </Forklift/Looks/white>
+        }
+        def Cube "Part_00264" (prepend apiSchemas = ["MaterialBindingAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (0.92, 0.0, 2.093)
+            double3 xformOp:scale = (0.15, 0.87, 0.086)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+            rel material:binding = </Forklift/Looks/dark>
+        }
+        def Xform "Lift"
+        {
+            double3 xformOp:translate = (0.0, 0.0, 0.0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            def Cube "Part_00265" (prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (1.071, 0.0, 0.43)
+                double3 xformOp:scale = (0.125, 0.95, 0.18)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.084642, 0.133209, 0.186989)]
+                custom bool rf:occluder = true
+                rel material:binding = </Forklift/Looks/steel>
+            }
+            def Cube "Part_00266" (prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (1.103, -0.245, 0.265)
+                double3 xformOp:scale = (0.062, 0.105, 0.46)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.084642, 0.133209, 0.186989)]
+                custom bool rf:occluder = true
+                rel material:binding = </Forklift/Looks/steel>
+            }
+            def Cube "ForkR" (prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (1.68, -0.245, 0.075)
+                double3 xformOp:scale = (1.12, 0.105, 0.048)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.084642, 0.133209, 0.186989)]
+                custom bool rf:occluder = true
+                rel material:binding = </Forklift/Looks/steel>
+            }
+            def Cube "Part_00268" (prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (1.103, 0.245, 0.265)
+                double3 xformOp:scale = (0.062, 0.105, 0.46)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.084642, 0.133209, 0.186989)]
+                custom bool rf:occluder = true
+                rel material:binding = </Forklift/Looks/steel>
+            }
+            def Cube "ForkL" (prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (1.68, 0.245, 0.075)
+                double3 xformOp:scale = (1.12, 0.105, 0.048)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.084642, 0.133209, 0.186989)]
+                custom bool rf:occluder = true
+                rel material:binding = </Forklift/Looks/steel>
+            }
+            def Cube "Part_00270" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (1.063, -0.405, 0.78)
+                double3 xformOp:scale = (0.044, 0.032, 0.6)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.084642, 0.133209, 0.186989)]
+                rel material:binding = </Forklift/Looks/steel>
+            }
+            def Cube "Part_00271" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (1.063, -0.27, 0.78)
+                double3 xformOp:scale = (0.044, 0.032, 0.6)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.084642, 0.133209, 0.186989)]
+                rel material:binding = </Forklift/Looks/steel>
+            }
+            def Cube "Part_00272" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (1.063, -0.135, 0.78)
+                double3 xformOp:scale = (0.044, 0.032, 0.6)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.084642, 0.133209, 0.186989)]
+                rel material:binding = </Forklift/Looks/steel>
+            }
+            def Cube "Part_00273" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (1.063, 0.0, 0.78)
+                double3 xformOp:scale = (0.044, 0.032, 0.6)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.084642, 0.133209, 0.186989)]
+                rel material:binding = </Forklift/Looks/steel>
+            }
+            def Cube "Part_00274" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (1.063, 0.135, 0.78)
+                double3 xformOp:scale = (0.044, 0.032, 0.6)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.084642, 0.133209, 0.186989)]
+                rel material:binding = </Forklift/Looks/steel>
+            }
+            def Cube "Part_00275" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (1.063, 0.27, 0.78)
+                double3 xformOp:scale = (0.044, 0.032, 0.6)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.084642, 0.133209, 0.186989)]
+                rel material:binding = </Forklift/Looks/steel>
+            }
+            def Cube "Part_00276" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (1.063, 0.405, 0.78)
+                double3 xformOp:scale = (0.044, 0.032, 0.6)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.084642, 0.133209, 0.186989)]
+                rel material:binding = </Forklift/Looks/steel>
+            }
+            def Cube "Part_00277" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (1.063, 0.0, 1.091)
+                double3 xformOp:scale = (0.05, 0.91, 0.04)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.084642, 0.133209, 0.186989)]
+                rel material:binding = </Forklift/Looks/steel>
+            }
+        }
+        def Xform "FrontTag"
+        {
+            double3 xformOp:translate = (0.62, 0.0, 2.15)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            def Cube "Part_00278" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                double size = 1
+                double3 xformOp:translate = (0.0, 0.0, 0.0)
+                double3 xformOp:scale = (0.082, 0.104, 0.06)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+                color3f[] primvars:displayColor = [(0.002932, 0.529523, 0.499505)]
+                rel material:binding = </Forklift/Looks/cyan>
+            }
+        }
+        def Cube "WheelEnvelope" (prepend apiSchemas = ["PhysicsCollisionAPI"])
+        {
+            double size = 1
+            double3 xformOp:translate = (-0.05, 0.0, 0.309)
+            double3 xformOp:scale = (1.99, 1.14, 0.618)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+            token visibility = "invisible"
+        }
+    }
+    def Scope "Looks"
+    {
+        def Material "amber"
+        {
+            token outputs:surface.connect = </Forklift/Looks/amber/Paint.outputs:surface>
+            def Shader "Paint"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (1.0, 0.529523, 0.016988)
+                float inputs:roughness = 0.27
+                float inputs:metallic = 0.23
+                token outputs:surface
+            }
+        }
+        def Material "cyan"
+        {
+            token outputs:surface.connect = </Forklift/Looks/cyan/Paint.outputs:surface>
+            def Shader "Paint"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.002932, 0.529523, 0.499505)
+                float inputs:roughness = 0.62
+                float inputs:metallic = 0
+                token outputs:surface
+            }
+        }
+        def Material "dark"
+        {
+            token outputs:surface.connect = </Forklift/Looks/dark/Paint.outputs:surface>
+            def Shader "Paint"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.006041, 0.016988, 0.031551)
+                float inputs:roughness = 0.36
+                float inputs:metallic = 0.45
+                token outputs:surface
+            }
+        }
+        def Material "orange"
+        {
+            token outputs:surface.connect = </Forklift/Looks/orange/Paint.outputs:surface>
+            def Shader "Paint"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.907547, 0.263175, 0.015175)
+                float inputs:roughness = 0.34
+                float inputs:metallic = 0.22
+                token outputs:surface
+            }
+        }
+        def Material "red"
+        {
+            token outputs:surface.connect = </Forklift/Looks/red/Paint.outputs:surface>
+            def Shader "Paint"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.612066, 0.052842, 0.032876)
+                float inputs:roughness = 0.62
+                float inputs:metallic = 0
+                token outputs:surface
+            }
+        }
+        def Material "steel"
+        {
+            token outputs:surface.connect = </Forklift/Looks/steel/Paint.outputs:surface>
+            def Shader "Paint"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.084642, 0.133209, 0.186989)
+                float inputs:roughness = 0.32
+                float inputs:metallic = 0.78
+                token outputs:surface
+            }
+        }
+        def Material "trim"
+        {
+            token outputs:surface.connect = </Forklift/Looks/trim/Paint.outputs:surface>
+            def Shader "Paint"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.2468, 0.325037, 0.368591)
+                float inputs:roughness = 0.28
+                float inputs:metallic = 0.77
+                token outputs:surface
+            }
+        }
+        def Material "tyre"
+        {
+            token outputs:surface.connect = </Forklift/Looks/tyre/Paint.outputs:surface>
+            def Shader "Paint"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.010398, 0.018913, 0.027755)
+                float inputs:roughness = 0.82
+                float inputs:metallic = 0.0
+                token outputs:surface
+            }
+        }
+        def Material "white"
+        {
+            token outputs:surface.connect = </Forklift/Looks/white/Paint.outputs:surface>
+            def Shader "Paint"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.923993, 0.91575, 0.812241)
+                float inputs:roughness = 0.62
+                float inputs:metallic = 0
+                token outputs:surface
+            }
+        }
+    }
+}

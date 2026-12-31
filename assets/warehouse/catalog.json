@@ -1,0 +1,210 @@
+{
+  "unit": "m",
+  "axis": "Z",
+  "vehicle_forward": "+X",
+  "geometry": "proxy",
+  "assets": {
+    "Forklift": {
+      "envelope_m": [
+        3.41,
+        1.15,
+        2.208
+      ],
+      "origin": "ground below chassis center",
+      "description": "+X forward, fork slots along X, editable lift and steering pivots",
+      "source": "Project procedural geometry",
+      "mass_kg": null,
+      "physics": "static or kinematic proxy"
+    },
+    "Pallet": {
+      "envelope_m": [
+        1,
+        0.96,
+        0.15
+      ],
+      "origin": "base center",
+      "description": "Two open fork channels, entry along X",
+      "source": "Project procedural geometry",
+      "mass_kg": null,
+      "physics": "static or kinematic proxy"
+    },
+    "Paper": {
+      "envelope_m": [
+        1,
+        0.96,
+        1.15
+      ],
+      "origin": "pallet base center",
+      "description": "Assumed unit load incl. pallet",
+      "source": "Project procedural geometry",
+      "mass_kg": null,
+      "physics": "static or kinematic proxy"
+    },
+    "Freight": {
+      "envelope_m": [
+        1,
+        0.96,
+        1.15
+      ],
+      "origin": "pallet base center",
+      "description": "Assumed unit load incl. pallet",
+      "source": "Project procedural geometry",
+      "mass_kg": null,
+      "physics": "static or kinematic proxy"
+    },
+    "Worker": {
+      "envelope_m": [
+        0.45,
+        0.56,
+        1.84
+      ],
+      "origin": "between boots",
+      "description": "Standing person, high visibility vest, adjustable limb pivots",
+      "source": "Project procedural geometry",
+      "mass_kg": null,
+      "physics": "static or kinematic proxy"
+    },
+    "Cart": {
+      "envelope_m": [
+        1.07,
+        0.59,
+        1.06
+      ],
+      "origin": "base center",
+      "description": "Picking cart with two trays",
+      "source": "Project procedural geometry",
+      "mass_kg": null,
+      "physics": "static or kinematic proxy"
+    },
+    "Rack": {
+      "envelope_m": [
+        3.66,
+        1.52,
+        5.64
+      ],
+      "origin": "ground below bay",
+      "description": "Double-sided rack",
+      "source": "Project procedural geometry",
+      "mass_kg": null,
+      "physics": "static or kinematic proxy"
+    },
+    "Bridge": {
+      "envelope_m": [
+        3.66,
+        1.52,
+        5.64
+      ],
+      "origin": "ground below bay",
+      "description": "Upper shelves only, ground clearance 2.06 m",
+      "source": "Project procedural geometry",
+      "mass_kg": null,
+      "physics": "static or kinematic proxy"
+    },
+    "Inbound": {
+      "envelope_m": [
+        2.14,
+        0.25,
+        3.65
+      ],
+      "origin": "door center at ground",
+      "description": "Assumed open portal, clear width 1.86 m",
+      "source": "Project procedural geometry",
+      "mass_kg": null,
+      "physics": "static or kinematic proxy"
+    },
+    "Outbound": {
+      "envelope_m": [
+        2.14,
+        0.25,
+        3.65
+      ],
+      "origin": "door center at ground",
+      "description": "Assumed open portal, clear width 1.86 m",
+      "source": "Project procedural geometry",
+      "mass_kg": null,
+      "physics": "static or kinematic proxy"
+    },
+    "Stack1": {
+      "envelope_m": [
+        1,
+        0.96,
+        1.15
+      ],
+      "origin": "ground",
+      "description": "Static paper stock, merged collision per stack",
+      "source": "Project procedural geometry",
+      "mass_kg": null,
+      "physics": "static or kinematic proxy"
+    },
+    "Stack2": {
+      "envelope_m": [
+        1,
+        0.96,
+        2.3
+      ],
+      "origin": "ground",
+      "description": "Static paper stock, merged collision per stack",
+      "source": "Project procedural geometry",
+      "mass_kg": null,
+      "physics": "static or kinematic proxy"
+    },
+    "Stack3": {
+      "envelope_m": [
+        1,
+        0.96,
+        3.4499999999999997
+      ],
+      "origin": "ground",
+      "description": "Static paper stock, merged collision per stack",
+      "source": "Project procedural geometry",
+      "mass_kg": null,
+      "physics": "static or kinematic proxy"
+    }
+  },
+  "scenes": {
+    "A03": {
+      "rows": 62,
+      "cols": 89,
+      "step_m": 1.1,
+      "storage": 2142,
+      "inbound": 19,
+      "outbound": 21
+    },
+    "A02": {
+      "rows": 74,
+      "cols": 125,
+      "step_m": 1.4,
+      "storage": 6504,
+      "inbound": 4,
+      "outbound": 10,
+      "pallets": 13942,
+      "stacks": 4648,
+      "skus": 62
+    },
+    "A05": {
+      "cad_origin_in": [
+        2747.9317,
+        2620.878
+      ],
+      "parser_warning": "Open dwg file with error code: 64",
+      "wall_line_proxies": {
+        "External": 88,
+        "Existing": 54,
+        "Internal": 220,
+        "Glazing": 52
+      },
+      "bays": 150,
+      "bridges": 9,
+      "locations": 2292,
+      "unique_xyz": 2291,
+      "registration": "inferred, unverified"
+    }
+  },
+  "inputs": {
+    "datasets/A03_CROSSStacks/1_layout.csv": "6cda55a047118cc71dda01c3fa699f409d7f626498a0fe18719056edd4a98a0a",
+    "datasets/A02_WEPAStacks/1_layout.csv": "13713221805ce421dec37e73779a86776d8019a3586ae7f2fb636d5e99704989",
+    "datasets/A02_WEPAStacks/3_initial_fill_lvl.json": "9f2237b8dab891d51b6925242a6691f9af826c58b0a1c09a92ad0fb8fb9ec92c",
+    "datasets/A05_Footwear_WMS/Full layout.dwg": "28c720d406a49247a7240590ffc9dd51efd57565a04184c8ca8e6e240968139f",
+    "datasets/A05_Footwear_WMS/Storage_Location.csv": "2895d9da16b4d63e85a17bfe050cc77b72d5654298072d6fa3b1732b1c1d6cc3"
+  }
+}

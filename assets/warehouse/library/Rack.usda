@@ -1,0 +1,724 @@
+#usda 1.0
+(
+    defaultPrim = "Rack"
+    metersPerUnit = 1
+    upAxis = "Z"
+    timeCodesPerSecond = 60
+)
+
+def Xform "Rack"
+{
+    def Cube "Part_00001" (prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (-1.795, -0.725, 2.82)
+        double3 xformOp:scale = (0.07, 0.07, 5.64)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.006041, 0.130352, 0.297653)]
+        custom bool rf:occluder = true
+        rel material:binding = </Rack/Looks/blue>
+    }
+    def Cube "Part_00002" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (-1.795, -0.725, 0.16)
+        double3 xformOp:scale = (0.085, 0.085, 0.32)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(1.0, 0.529523, 0.016988)]
+        rel material:binding = </Rack/Looks/amber>
+    }
+    def Cube "Part_00003" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (-1.795, 0.0, 2.7)
+        double3 xformOp:scale = (0.038, 1.46, 0.046)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.006041, 0.130352, 0.297653)]
+        rel material:binding = </Rack/Looks/blue>
+    }
+    def Cube "Part_00004" (prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (1.795, -0.725, 2.82)
+        double3 xformOp:scale = (0.07, 0.07, 5.64)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.006041, 0.130352, 0.297653)]
+        custom bool rf:occluder = true
+        rel material:binding = </Rack/Looks/blue>
+    }
+    def Cube "Part_00005" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (1.795, -0.725, 0.16)
+        double3 xformOp:scale = (0.085, 0.085, 0.32)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(1.0, 0.529523, 0.016988)]
+        rel material:binding = </Rack/Looks/amber>
+    }
+    def Cube "Part_00006" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (1.795, 0.0, 2.7)
+        double3 xformOp:scale = (0.038, 1.46, 0.046)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.006041, 0.130352, 0.297653)]
+        rel material:binding = </Rack/Looks/blue>
+    }
+    def Cube "Part_00007" (prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (0.0, -0.719, 0.09)
+        double3 xformOp:scale = (3.52, 0.08, 0.09)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.907547, 0.263175, 0.015175)]
+        custom bool rf:occluder = true
+        rel material:binding = </Rack/Looks/orange>
+    }
+    def Cube "Part_00008" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (-1.21, -0.762, 0.09)
+        double3 xformOp:scale = (0.22, 0.005, 0.056)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.923993, 0.91575, 0.812241)]
+        rel material:binding = </Rack/Looks/white>
+    }
+    def Cube "Part_00009" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (0.0, -0.762, 0.09)
+        double3 xformOp:scale = (0.22, 0.005, 0.056)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.923993, 0.91575, 0.812241)]
+        rel material:binding = </Rack/Looks/white>
+    }
+    def Cube "Part_00010" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (1.21, -0.762, 0.09)
+        double3 xformOp:scale = (0.22, 0.005, 0.056)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.923993, 0.91575, 0.812241)]
+        rel material:binding = </Rack/Looks/white>
+    }
+    def Cube "Part_00011" (prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (0.0, -0.719, 1.03)
+        double3 xformOp:scale = (3.52, 0.08, 0.09)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.907547, 0.263175, 0.015175)]
+        custom bool rf:occluder = true
+        rel material:binding = </Rack/Looks/orange>
+    }
+    def Cube "Part_00012" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (-1.21, -0.762, 1.03)
+        double3 xformOp:scale = (0.22, 0.005, 0.056)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.923993, 0.91575, 0.812241)]
+        rel material:binding = </Rack/Looks/white>
+    }
+    def Cube "Part_00013" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (0.0, -0.762, 1.03)
+        double3 xformOp:scale = (0.22, 0.005, 0.056)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.923993, 0.91575, 0.812241)]
+        rel material:binding = </Rack/Looks/white>
+    }
+    def Cube "Part_00014" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (1.21, -0.762, 1.03)
+        double3 xformOp:scale = (0.22, 0.005, 0.056)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.923993, 0.91575, 0.812241)]
+        rel material:binding = </Rack/Looks/white>
+    }
+    def Cube "Part_00015" (prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (0.0, -0.719, 2.15)
+        double3 xformOp:scale = (3.52, 0.08, 0.09)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.907547, 0.263175, 0.015175)]
+        custom bool rf:occluder = true
+        rel material:binding = </Rack/Looks/orange>
+    }
+    def Cube "Part_00016" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (-1.21, -0.762, 2.15)
+        double3 xformOp:scale = (0.22, 0.005, 0.056)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.923993, 0.91575, 0.812241)]
+        rel material:binding = </Rack/Looks/white>
+    }
+    def Cube "Part_00017" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (0.0, -0.762, 2.15)
+        double3 xformOp:scale = (0.22, 0.005, 0.056)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.923993, 0.91575, 0.812241)]
+        rel material:binding = </Rack/Looks/white>
+    }
+    def Cube "Part_00018" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (1.21, -0.762, 2.15)
+        double3 xformOp:scale = (0.22, 0.005, 0.056)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.923993, 0.91575, 0.812241)]
+        rel material:binding = </Rack/Looks/white>
+    }
+    def Cube "Part_00019" (prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (0.0, -0.719, 3.94)
+        double3 xformOp:scale = (3.52, 0.08, 0.09)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.907547, 0.263175, 0.015175)]
+        custom bool rf:occluder = true
+        rel material:binding = </Rack/Looks/orange>
+    }
+    def Cube "Part_00020" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (-1.21, -0.762, 3.94)
+        double3 xformOp:scale = (0.22, 0.005, 0.056)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.923993, 0.91575, 0.812241)]
+        rel material:binding = </Rack/Looks/white>
+    }
+    def Cube "Part_00021" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (0.0, -0.762, 3.94)
+        double3 xformOp:scale = (0.22, 0.005, 0.056)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.923993, 0.91575, 0.812241)]
+        rel material:binding = </Rack/Looks/white>
+    }
+    def Cube "Part_00022" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (1.21, -0.762, 3.94)
+        double3 xformOp:scale = (0.22, 0.005, 0.056)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.923993, 0.91575, 0.812241)]
+        rel material:binding = </Rack/Looks/white>
+    }
+    def Cube "Part_00023" (prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (0.0, -0.719, 5.595)
+        double3 xformOp:scale = (3.52, 0.08, 0.09)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.907547, 0.263175, 0.015175)]
+        custom bool rf:occluder = true
+        rel material:binding = </Rack/Looks/orange>
+    }
+    def Cube "Part_00024" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (-1.21, -0.762, 5.595)
+        double3 xformOp:scale = (0.22, 0.005, 0.056)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.923993, 0.91575, 0.812241)]
+        rel material:binding = </Rack/Looks/white>
+    }
+    def Cube "Part_00025" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (0.0, -0.762, 5.595)
+        double3 xformOp:scale = (0.22, 0.005, 0.056)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.923993, 0.91575, 0.812241)]
+        rel material:binding = </Rack/Looks/white>
+    }
+    def Cube "Part_00026" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (1.21, -0.762, 5.595)
+        double3 xformOp:scale = (0.22, 0.005, 0.056)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.923993, 0.91575, 0.812241)]
+        rel material:binding = </Rack/Looks/white>
+    }
+    def Cube "Part_00027" (prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (-1.795, 0.725, 2.82)
+        double3 xformOp:scale = (0.07, 0.07, 5.64)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.006041, 0.130352, 0.297653)]
+        custom bool rf:occluder = true
+        rel material:binding = </Rack/Looks/blue>
+    }
+    def Cube "Part_00028" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (-1.795, 0.725, 0.16)
+        double3 xformOp:scale = (0.085, 0.085, 0.32)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(1.0, 0.529523, 0.016988)]
+        rel material:binding = </Rack/Looks/amber>
+    }
+    def Cube "Part_00029" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (-1.795, 0.0, 2.7)
+        double3 xformOp:scale = (0.038, 1.46, 0.046)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.006041, 0.130352, 0.297653)]
+        rel material:binding = </Rack/Looks/blue>
+    }
+    def Cube "Part_00030" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (-1.795, 0.0, 0.78)
+        float3 xformOp:rotateXYZ = (43.0, 0.0, 0.0)
+        double3 xformOp:scale = (0.041, 1.936, 0.048)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.084642, 0.133209, 0.186989)]
+        rel material:binding = </Rack/Looks/steel>
+    }
+    def Cube "Part_00031" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (-1.795, 0.0, 2.12)
+        float3 xformOp:rotateXYZ = (-43.0, 0.0, 0.0)
+        double3 xformOp:scale = (0.041, 1.936, 0.048)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.084642, 0.133209, 0.186989)]
+        rel material:binding = </Rack/Looks/steel>
+    }
+    def Cube "Part_00032" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (-1.795, 0.0, 3.46)
+        float3 xformOp:rotateXYZ = (43.0, 0.0, 0.0)
+        double3 xformOp:scale = (0.041, 1.936, 0.048)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.084642, 0.133209, 0.186989)]
+        rel material:binding = </Rack/Looks/steel>
+    }
+    def Cube "Part_00033" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (-1.795, 0.0, 4.8)
+        float3 xformOp:rotateXYZ = (-43.0, 0.0, 0.0)
+        double3 xformOp:scale = (0.041, 1.936, 0.048)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.084642, 0.133209, 0.186989)]
+        rel material:binding = </Rack/Looks/steel>
+    }
+    def Cube "Part_00034" (prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (1.795, 0.725, 2.82)
+        double3 xformOp:scale = (0.07, 0.07, 5.64)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.006041, 0.130352, 0.297653)]
+        custom bool rf:occluder = true
+        rel material:binding = </Rack/Looks/blue>
+    }
+    def Cube "Part_00035" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (1.795, 0.725, 0.16)
+        double3 xformOp:scale = (0.085, 0.085, 0.32)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(1.0, 0.529523, 0.016988)]
+        rel material:binding = </Rack/Looks/amber>
+    }
+    def Cube "Part_00036" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (1.795, 0.0, 2.7)
+        double3 xformOp:scale = (0.038, 1.46, 0.046)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.006041, 0.130352, 0.297653)]
+        rel material:binding = </Rack/Looks/blue>
+    }
+    def Cube "Part_00037" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (1.795, 0.0, 0.78)
+        float3 xformOp:rotateXYZ = (43.0, 0.0, 0.0)
+        double3 xformOp:scale = (0.041, 1.936, 0.048)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.084642, 0.133209, 0.186989)]
+        rel material:binding = </Rack/Looks/steel>
+    }
+    def Cube "Part_00038" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (1.795, 0.0, 2.12)
+        float3 xformOp:rotateXYZ = (-43.0, 0.0, 0.0)
+        double3 xformOp:scale = (0.041, 1.936, 0.048)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.084642, 0.133209, 0.186989)]
+        rel material:binding = </Rack/Looks/steel>
+    }
+    def Cube "Part_00039" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (1.795, 0.0, 3.46)
+        float3 xformOp:rotateXYZ = (43.0, 0.0, 0.0)
+        double3 xformOp:scale = (0.041, 1.936, 0.048)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.084642, 0.133209, 0.186989)]
+        rel material:binding = </Rack/Looks/steel>
+    }
+    def Cube "Part_00040" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (1.795, 0.0, 4.8)
+        float3 xformOp:rotateXYZ = (-43.0, 0.0, 0.0)
+        double3 xformOp:scale = (0.041, 1.936, 0.048)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.084642, 0.133209, 0.186989)]
+        rel material:binding = </Rack/Looks/steel>
+    }
+    def Cube "Part_00041" (prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (0.0, 0.719, 0.09)
+        double3 xformOp:scale = (3.52, 0.08, 0.09)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.907547, 0.263175, 0.015175)]
+        custom bool rf:occluder = true
+        rel material:binding = </Rack/Looks/orange>
+    }
+    def Cube "Part_00042" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (-1.21, 0.762, 0.09)
+        double3 xformOp:scale = (0.22, 0.005, 0.056)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.923993, 0.91575, 0.812241)]
+        rel material:binding = </Rack/Looks/white>
+    }
+    def Cube "Part_00043" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (0.0, 0.762, 0.09)
+        double3 xformOp:scale = (0.22, 0.005, 0.056)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.923993, 0.91575, 0.812241)]
+        rel material:binding = </Rack/Looks/white>
+    }
+    def Cube "Part_00044" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (1.21, 0.762, 0.09)
+        double3 xformOp:scale = (0.22, 0.005, 0.056)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.923993, 0.91575, 0.812241)]
+        rel material:binding = </Rack/Looks/white>
+    }
+    def Cube "Part_00045" (prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (0.0, 0.719, 1.03)
+        double3 xformOp:scale = (3.52, 0.08, 0.09)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.907547, 0.263175, 0.015175)]
+        custom bool rf:occluder = true
+        rel material:binding = </Rack/Looks/orange>
+    }
+    def Cube "Part_00046" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (-1.21, 0.762, 1.03)
+        double3 xformOp:scale = (0.22, 0.005, 0.056)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.923993, 0.91575, 0.812241)]
+        rel material:binding = </Rack/Looks/white>
+    }
+    def Cube "Part_00047" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (0.0, 0.762, 1.03)
+        double3 xformOp:scale = (0.22, 0.005, 0.056)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.923993, 0.91575, 0.812241)]
+        rel material:binding = </Rack/Looks/white>
+    }
+    def Cube "Part_00048" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (1.21, 0.762, 1.03)
+        double3 xformOp:scale = (0.22, 0.005, 0.056)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.923993, 0.91575, 0.812241)]
+        rel material:binding = </Rack/Looks/white>
+    }
+    def Cube "Part_00049" (prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (0.0, 0.719, 2.15)
+        double3 xformOp:scale = (3.52, 0.08, 0.09)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.907547, 0.263175, 0.015175)]
+        custom bool rf:occluder = true
+        rel material:binding = </Rack/Looks/orange>
+    }
+    def Cube "Part_00050" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (-1.21, 0.762, 2.15)
+        double3 xformOp:scale = (0.22, 0.005, 0.056)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.923993, 0.91575, 0.812241)]
+        rel material:binding = </Rack/Looks/white>
+    }
+    def Cube "Part_00051" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (0.0, 0.762, 2.15)
+        double3 xformOp:scale = (0.22, 0.005, 0.056)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.923993, 0.91575, 0.812241)]
+        rel material:binding = </Rack/Looks/white>
+    }
+    def Cube "Part_00052" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (1.21, 0.762, 2.15)
+        double3 xformOp:scale = (0.22, 0.005, 0.056)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.923993, 0.91575, 0.812241)]
+        rel material:binding = </Rack/Looks/white>
+    }
+    def Cube "Part_00053" (prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (0.0, 0.719, 3.94)
+        double3 xformOp:scale = (3.52, 0.08, 0.09)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.907547, 0.263175, 0.015175)]
+        custom bool rf:occluder = true
+        rel material:binding = </Rack/Looks/orange>
+    }
+    def Cube "Part_00054" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (-1.21, 0.762, 3.94)
+        double3 xformOp:scale = (0.22, 0.005, 0.056)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.923993, 0.91575, 0.812241)]
+        rel material:binding = </Rack/Looks/white>
+    }
+    def Cube "Part_00055" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (0.0, 0.762, 3.94)
+        double3 xformOp:scale = (0.22, 0.005, 0.056)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.923993, 0.91575, 0.812241)]
+        rel material:binding = </Rack/Looks/white>
+    }
+    def Cube "Part_00056" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (1.21, 0.762, 3.94)
+        double3 xformOp:scale = (0.22, 0.005, 0.056)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.923993, 0.91575, 0.812241)]
+        rel material:binding = </Rack/Looks/white>
+    }
+    def Cube "Part_00057" (prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (0.0, 0.719, 5.595)
+        double3 xformOp:scale = (3.52, 0.08, 0.09)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.907547, 0.263175, 0.015175)]
+        custom bool rf:occluder = true
+        rel material:binding = </Rack/Looks/orange>
+    }
+    def Cube "Part_00058" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (-1.21, 0.762, 5.595)
+        double3 xformOp:scale = (0.22, 0.005, 0.056)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.923993, 0.91575, 0.812241)]
+        rel material:binding = </Rack/Looks/white>
+    }
+    def Cube "Part_00059" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (0.0, 0.762, 5.595)
+        double3 xformOp:scale = (0.22, 0.005, 0.056)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.923993, 0.91575, 0.812241)]
+        rel material:binding = </Rack/Looks/white>
+    }
+    def Cube "Part_00060" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (1.21, 0.762, 5.595)
+        double3 xformOp:scale = (0.22, 0.005, 0.056)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.923993, 0.91575, 0.812241)]
+        rel material:binding = </Rack/Looks/white>
+    }
+    def Cube "Part_00061" (prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (0.0, 0.0, 0.113)
+        double3 xformOp:scale = (3.52, 1.352, 0.04)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.2468, 0.325037, 0.368591)]
+        custom bool rf:occluder = true
+        rel material:binding = </Rack/Looks/trim>
+    }
+    def Cube "Part_00062" (prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (0.0, 0.0, 1.053)
+        double3 xformOp:scale = (3.52, 1.352, 0.04)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.2468, 0.325037, 0.368591)]
+        custom bool rf:occluder = true
+        rel material:binding = </Rack/Looks/trim>
+    }
+    def Cube "Part_00063" (prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (0.0, 0.0, 2.173)
+        double3 xformOp:scale = (3.52, 1.352, 0.04)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.2468, 0.325037, 0.368591)]
+        custom bool rf:occluder = true
+        rel material:binding = </Rack/Looks/trim>
+    }
+    def Cube "Part_00064" (prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (0.0, 0.0, 3.963)
+        double3 xformOp:scale = (3.52, 1.352, 0.04)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.2468, 0.325037, 0.368591)]
+        custom bool rf:occluder = true
+        rel material:binding = </Rack/Looks/trim>
+    }
+    def Cube "Part_00065" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (-0.61, 0.0, 0.59)
+        double3 xformOp:scale = (0.026, 1.33, 0.89)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.006041, 0.130352, 0.297653)]
+        rel material:binding = </Rack/Looks/blue>
+    }
+    def Cube "Part_00066" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (-0.61, 0.0, 1.59)
+        double3 xformOp:scale = (0.026, 1.33, 1.01)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.006041, 0.130352, 0.297653)]
+        rel material:binding = </Rack/Looks/blue>
+    }
+    def Cube "Part_00067" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (0.61, 0.0, 0.59)
+        double3 xformOp:scale = (0.026, 1.33, 0.89)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.006041, 0.130352, 0.297653)]
+        rel material:binding = </Rack/Looks/blue>
+    }
+    def Cube "Part_00068" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double size = 1
+        double3 xformOp:translate = (0.61, 0.0, 1.59)
+        double3 xformOp:scale = (0.026, 1.33, 1.01)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.006041, 0.130352, 0.297653)]
+        rel material:binding = </Rack/Looks/blue>
+    }
+    def Scope "Looks"
+    {
+        def Material "amber"
+        {
+            token outputs:surface.connect = </Rack/Looks/amber/Paint.outputs:surface>
+            def Shader "Paint"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (1.0, 0.529523, 0.016988)
+                float inputs:roughness = 0.27
+                float inputs:metallic = 0.23
+                token outputs:surface
+            }
+        }
+        def Material "blue"
+        {
+            token outputs:surface.connect = </Rack/Looks/blue/Paint.outputs:surface>
+            def Shader "Paint"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.006041, 0.130352, 0.297653)
+                float inputs:roughness = 0.35
+                float inputs:metallic = 0.28
+                token outputs:surface
+            }
+        }
+        def Material "orange"
+        {
+            token outputs:surface.connect = </Rack/Looks/orange/Paint.outputs:surface>
+            def Shader "Paint"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.907547, 0.263175, 0.015175)
+                float inputs:roughness = 0.34
+                float inputs:metallic = 0.22
+                token outputs:surface
+            }
+        }
+        def Material "steel"
+        {
+            token outputs:surface.connect = </Rack/Looks/steel/Paint.outputs:surface>
+            def Shader "Paint"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.084642, 0.133209, 0.186989)
+                float inputs:roughness = 0.32
+                float inputs:metallic = 0.78
+                token outputs:surface
+            }
+        }
+        def Material "trim"
+        {
+            token outputs:surface.connect = </Rack/Looks/trim/Paint.outputs:surface>
+            def Shader "Paint"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.2468, 0.325037, 0.368591)
+                float inputs:roughness = 0.28
+                float inputs:metallic = 0.77
+                token outputs:surface
+            }
+        }
+        def Material "white"
+        {
+            token outputs:surface.connect = </Rack/Looks/white/Paint.outputs:surface>
+            def Shader "Paint"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.923993, 0.91575, 0.812241)
+                float inputs:roughness = 0.62
+                float inputs:metallic = 0
+                token outputs:surface
+            }
+        }
+    }
+}
