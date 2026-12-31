@@ -1,0 +1,27 @@
+{
+  "include": [
+    "src/main.py",
+    "src/core/*.py",
+    "src/controller/*.py",
+    "src/radio/*.py",
+    "src/radio/matlab/*.m",
+    "src/network/*.py",
+    "src/environments/warehouse/*.py",
+    "src/evaluation/*.py",
+    "src/storage/*.py",
+    "src/viewer/*.py",
+    "src/viewer/studio.html",
+    "modules/*/adapter.py",
+    "modules/*/module.py",
+    "modules/*/metadata.json",
+    "scenarios/warehouse/*.json",
+    "docs/uwb.scenario.json",
+    "docs/dwm3001cdk.md",
+    "setup/setup.py",
+    "setup/setup.sh",
+    "setup/setup.bat",
+    "requirements.txt",
+    "run.sh",
+    "run.bat"
+  ]
+}

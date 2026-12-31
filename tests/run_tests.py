@@ -9,8 +9,9 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from physics import Physics, connection
-from twin_wire import boundary
+from controller.session import Physics
+from controller.connection import connection
+from common.protocol import boundary
 
 ENGINES = "--engines" in sys.argv
 if ENGINES:
@@ -21,6 +22,7 @@ from test_beta import Beta
 from test_stability import Stability
 from test_dwm import Dwm
 from test_hardening import Hardening
+from test_distribution import Distribution
 
 
 def example():
@@ -62,7 +64,7 @@ class Worker(unittest.TestCase):
 class Ranging(unittest.TestCase):
     @unittest.skipUnless(ENGINES, "use --engines")
     def test_matlab(self):
-        from ranging import ranging
+        from radio.ranging import ranging
         with ranging("matlab", "ideal") as measure:
             for target, point in [(5., [3., 4., 0.]), (5.99584916, [5.99584916, 0., 0.])]:
                 row = measure([0., 0., 0.], point, 31)
@@ -148,7 +150,7 @@ class Core(unittest.TestCase):
                          [0,16666666,33333333,50000000,1000000000,2000000000])
 
     def test_wiring(self):
-        from uwb_profile import compile_profile
+        from radio.profile import compile_profile
         cfg = example()
         self.assertEqual(compile_profile(cfg)[0],
                          ["estimate","risk","policy","allocate","world","radio","score"])
@@ -162,8 +164,8 @@ class Core(unittest.TestCase):
             compile_profile(cfg)
 
     def test_generic(self):
-        from twin_core import compile_graph, run, Signature
-        from twin_wire import check
+        from core.engine import compile_graph, run, Signature
+        from common.protocol import check
         sig = Signature("decide", {"i":"count.v1"}, {"o":"count.v1"})
         src = Signature("decide", {}, {"o":"count.v1"})
         cfg = dict(format="mt.scenario.v1", seed=31,
@@ -197,10 +199,10 @@ class Core(unittest.TestCase):
             compile_it()
 
     def test_commit_failure(self):
-        from twin_core import run
-        from uwb_profile import compile_profile, Allocator, Radio, Evaluation, SCHEMAS
-        from physics_worker import Motion
-        from ranging import geometric
+        from core.engine import run
+        from radio.profile import compile_profile, Allocator, Radio, Evaluation, SCHEMAS
+        from worker.physics import Motion
+        from radio.ranging import geometric
 
         class Failed:
             def step(self, inputs):
@@ -217,7 +219,7 @@ class Core(unittest.TestCase):
         self.assertFalse(rows)
 
     def test_late_duplicate(self):
-        from twin_wire import Client, frame, answer, encode
+        from common.protocol import Client, frame, answer, encode
         import struct
         from unittest.mock import Mock
         req = frame("run","sim","advance",(0,0,10),dict(ticks=1,commands=[]))
@@ -236,8 +238,8 @@ class Core(unittest.TestCase):
             client.call("close")
 
     def test_conflict(self):
-        from twin_wire import Session, frame
-        from physics_worker import Motion
+        from common.protocol import Session, frame
+        from worker.physics import Motion
         session = Session(Motion)
         session.handle(frame("run","sim","open",payload=dict(physics_hz=60,ticks_per_window=1,
                                                              manifest_id="a")))

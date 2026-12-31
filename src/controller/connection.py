@@ -1,0 +1,55 @@
+"""Manage one local child or one mutually authenticated remote connection."""
+
+from contextlib import contextmanager
+import os
+from pathlib import Path
+import secrets
+import socket
+import ssl
+import subprocess
+import sys
+
+from common.protocol import check, read_exact
+
+
+@contextmanager
+def connection(engine, remote=None):
+    if remote:
+        host, port = remote
+        ctx = ssl.create_default_context(cafile=os.environ["MT_CA"])
+        ctx.load_cert_chain(os.environ["MT_CERT"], os.environ["MT_KEY"])
+        with socket.create_connection((host, port), timeout=30) as raw:
+            raw.setsockopt(socket.IPPROTO_TCP,socket.TCP_NODELAY,1)
+            with ctx.wrap_socket(raw, server_hostname=host) as sock:
+                yield sock
+        return
+
+    check((Path(__file__).resolve().parents[1] / "physics_worker.py").is_file(),
+          "Controller package requires --remote HOST for physics or rendering")
+    python = sys.executable
+    if engine == "isaac":
+        python = str(Path(os.environ.get("ISAAC_ROOT", r"C:\isaacsim")) /
+                     ("python.bat" if os.name == "nt" else "python.sh"))
+        check(Path(python).is_file(), "Set ISAAC_ROOT to a standalone Isaac Sim installation")
+    token = secrets.token_bytes(32)
+    with socket.create_server(("127.0.0.1", 0)) as listener:
+        listener.settimeout(30)
+        args = [python, "-B", "physics_worker.py", "--engine", engine,
+                "--connect", str(listener.getsockname()[1])]
+        proc = subprocess.Popen(args, stdin=subprocess.PIPE, cwd=Path(__file__).resolve().parents[1],
+                                stdout=subprocess.DEVNULL, env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
+        try:
+            proc.stdin.write(token)
+            proc.stdin.close()
+            peer, _ = listener.accept()
+            with peer:
+                peer.settimeout(10)
+                check(secrets.compare_digest(read_exact(peer, 32), token), "Worker authentication")
+                yield peer
+        finally:
+            try:
+                proc.wait(timeout=45)
+            except subprocess.TimeoutExpired:
+                proc.terminate()
+                proc.wait(timeout=10)
+        check(proc.returncode == 0, f"Worker exit {proc.returncode}")

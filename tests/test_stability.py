@@ -11,12 +11,13 @@ from unittest.mock import patch
 from uuid import uuid4
 
 from main import arguments
-from warehouse import metrics, packets
-from warehouse.geometry import Window, attach, interpolate, pallet
-from warehouse.graph import resolve
-from warehouse.journal import audit_journal, Journal, TraceHash, read_header
-from warehouse.medium import Network, blocked
-from warehouse.study import DEFAULT, experiment, settings
+from evaluation import metrics
+from network import packets
+from environments.warehouse.geometry import Window, attach, interpolate, pallet
+from network.pipeline import resolve
+from storage.journal import audit_journal, Journal, TraceHash, read_header
+from network.medium import Network, blocked
+from controller.experiment import DEFAULT, experiment, settings
 
 BETA = DEFAULT.with_name("beta.json")
 A = ("forklift1","worker1")
@@ -156,7 +157,7 @@ class Stability(unittest.TestCase):
         self.assertEqual(net.summary()["failure_reasons"],{"deadline":1})
 
     def test_interference(self):
-        from warehouse.propagation import captured
+        from radio.propagation import captured
         mac = settings(BETA)["mac"]
         pair = ("forklift2","worker2")
         positions = {A[0]:[0.,0,1],A[1]:[1.,0,1],pair[0]:[0.,.1,1],pair[1]:[1.,.1,1]}
@@ -211,7 +212,7 @@ class Stability(unittest.TestCase):
         j.recover({label:net},TraceHash(),TraceHash())
         with self.assertRaisesRegex(ValueError,"Duplicate request"):
             net.remember(tuple(pair.split("/")),qid,10**12)
-        from warehouse import journal
+        from storage import journal
         with patch.object(journal,"at",wraps=journal.at) as read:
             j.recover({},TraceHash(),TraceHash())
             self.assertEqual(read.call_count,32)
@@ -241,7 +242,7 @@ class Stability(unittest.TestCase):
 
     @unittest.skipUnless(os.environ.get("MT_TEST_ENGINES")=="1","use --engines")
     def test_receiver(self):
-        from ranging import ranging
+        from radio.ranging import ranging
         with ranging("matlab","auto","adaptive") as m:
             opts = dict(payload_seed=1,noise_seed=2,block_seed=3,paths=[],direct=1.,mode="ray",
                         threshold=.2,sync_min=.08,snr_db=22)

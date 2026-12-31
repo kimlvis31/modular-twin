@@ -8,12 +8,12 @@ import unittest
 from unittest.mock import Mock
 
 from main import arguments
-from warehouse.benchmark import bern
-from warehouse.device import AIR_NS, configure, diagnostics
-from warehouse.mac import Ledger
-from warehouse.propagation import link, reflection
-from warehouse.study import DEFAULT, settings, experiment
-from ranging import ranging
+from evaluation.benchmark import bern
+from radio.device import AIR_NS, configure, diagnostics
+from network.energy import Ledger
+from radio.propagation import link, reflection
+from controller.experiment import DEFAULT, settings, experiment
+from radio.ranging import ranging
 
 DWM = DEFAULT.with_name("dwm3001cdk.json")
 ENGINES = os.environ.get("MT_TEST_ENGINES")=="1"
@@ -21,7 +21,7 @@ ENGINES = os.environ.get("MT_TEST_ENGINES")=="1"
 
 class Dwm(unittest.TestCase):
     def test_material_calibration(self):
-        from warehouse.calibration import fit
+        from radio.calibration import fit
         import io
         cfg = settings(DWM)
         csv = ("run,sample,split,board,channel,kind,material,reference_dbm,test_dbm,incidence_deg\n"
@@ -40,7 +40,7 @@ class Dwm(unittest.TestCase):
             fit(f,cfg)
 
     def test_worker_close(self):
-        from physics import Physics
+        from controller.session import Physics
         w = Mock()
         Physics.finish_session(w,ConnectionError,ConnectionError("offline"),None)
         w.close.assert_not_called()

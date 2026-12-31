@@ -1,0 +1,26 @@
+name: Distribution checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  packages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Check archive boundaries and isolated execution
+        env:
+          MT_TEST_DIR: ${{ runner.temp }}
+          MT_OPENSSL: openssl
+        run: python -B -m unittest discover -s tests -p test_distribution.py -v

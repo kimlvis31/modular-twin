@@ -1,0 +1,32 @@
+name: Prepare release
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    uses: ./.github/workflows/test.yml
+  draft:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Build matching packages
+        run: python -B packaging/build.py --version "$GITHUB_REF_NAME" --out dist
+      - name: Prepare draft and attach all archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --generate-notes \
+            --title "Modular Twin $GITHUB_REF_NAME" dist/*.zip dist/SHA256SUMS

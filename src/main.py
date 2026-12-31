@@ -11,13 +11,15 @@ import sqlite3
 import sys
 import uuid
 
-from module_registry import discover
-from physics import Physics, connection
-from physics_worker import SCENE_HASH, VERSIONS
-from ranging import ranging
-from twin_core import run
-from twin_wire import check, digest, encode, unique
-from uwb_profile import Allocator, Evaluation, Radio, SCHEMAS, compile_profile
+from core.registry import discover
+from controller.session import Physics
+from controller.connection import connection
+from common.contracts import SCENE_HASH
+from common.version import VERSIONS, worker_signature
+from radio.ranging import ranging
+from core.engine import run
+from common.protocol import check, digest, encode, unique
+from radio.profile import Allocator, Evaluation, Radio, SCHEMAS, compile_profile
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -105,7 +107,7 @@ def manifest(cfg, args):
         for f in sorted((ROOT / folder).rglob("*")):
             if f.suffix in (".py", ".json", ".m"):
                 files[f.relative_to(ROOT).as_posix()] = hashlib.sha256(f.read_bytes()).hexdigest()
-    return dict(scenario=cfg, code=files, scene=SCENE_HASH, python=platform.python_version(),
+    return dict(scenario=cfg, code=files, scene=SCENE_HASH, worker=worker_signature(), python=platform.python_version(),
                 physics=args.physics, version=VERSIONS[args.physics], radio=args.radio,
                 channel=args.channel, receiver=args.receiver, delay_ms=args.delay_ms, drop_every=args.drop_every)
 
@@ -193,40 +195,40 @@ def main():
     args = arguments()
     try:
         if args.render_run:
-            from warehouse.render import offline
+            from viewer.render import offline
             print(json.dumps(offline(args)))
         elif args.watch_run:
-            from warehouse.render import watch
+            from viewer.render import watch
             watch(args)
         elif args.replay:
-            from warehouse.studio import load_record
-            from warehouse.desktop import show
+            from viewer.studio import load_record
+            from viewer.desktop import show
             if args.replay.suffix.lower()==".mtr":
                 show(load_record(args.replay))
             else:
-                from warehouse.journal import replay
+                from storage.journal import replay
                 show(replay(args.replay,args.first,args.count or 2400))
         elif args.fit_materials:
-            from warehouse.calibration import fit
-            from warehouse.device import configure as configure_device
-            from warehouse.study import DEFAULT, settings
+            from radio.calibration import fit
+            from radio.device import configure as configure_device
+            from controller.experiment import DEFAULT, settings
             cfg = settings(DEFAULT.with_name("dwm3001cdk.json"))
             cfg["device"]["channel"] = args.dwm_channel
             configure_device(cfg)
             print(json.dumps(fit(args.fit_materials,cfg),indent=2,allow_nan=False))
         elif args.compare_receivers or args.bern:
-            from warehouse.benchmark import compare, bern
-            from warehouse.study import DEFAULT, settings
+            from evaluation.benchmark import compare, bern
+            from controller.experiment import DEFAULT, settings
             profile = settings(DEFAULT.with_name("dwm3001cdk.json"))["radio_profile"]
             with ranging("matlab","auto","adaptive") as measure:
                 result = (bern(args.bern,measure,profile,args.dwm_channel) if args.bern else
                           compare(measure,profile,[31,53,79,101],args.dwm_channel))
                 print(json.dumps(result,indent=2,allow_nan=False))
         elif args.verify_journal:
-            from warehouse.journal import audit_journal
+            from storage.journal import audit_journal
             print(json.dumps(audit_journal(args.verify_journal),indent=2))
         elif args.warehouse or args.audit_data or args.validate_links:
-            from warehouse.study import launch
+            from controller.experiment import launch
             print(json.dumps(launch(args), indent=2, allow_nan=False))
         elif args.list_modules:
             for module_id, spec in discover().items():

@@ -7,12 +7,12 @@ from unittest.mock import patch
 from uuid import uuid4
 
 from main import arguments
-from warehouse.study import DEFAULT, settings, experiment, launch
-from warehouse.graph import resolve, timing
-from warehouse.journal import read_db, replay
-from warehouse.motion import interpolate, footprint, gap
-from warehouse.propagation import bounce, link, captured
-from warehouse.mac import Ledger
+from controller.experiment import DEFAULT, settings, experiment, launch
+from network.pipeline import resolve, timing
+from storage.journal import read_db, replay
+from environments.warehouse.motion import interpolate, footprint, gap
+from radio.propagation import bounce, link, captured
+from network.energy import Ledger
 
 BETA = DEFAULT.with_name("beta.json")
 
@@ -20,7 +20,7 @@ BETA = DEFAULT.with_name("beta.json")
 class Beta(unittest.TestCase):
     def test_time_and_stale(self):
         from contextlib import ExitStack
-        from warehouse.medium import Pair
+        from network.medium import Pair
         cfg = settings(BETA)
         self.assertEqual(timing(cfg)["periods"],dict(fixed=3,low=3,high=1,unknown=1))
         self.assertEqual(timing(settings(DEFAULT))["periods_exceeding_validity"],["fixed","low","unknown"])
@@ -47,9 +47,9 @@ class Beta(unittest.TestCase):
         with self.assertRaises(ValueError):
             resolve(nodes,graph)
         from types import SimpleNamespace
-        from uwb_profile import STATE, REQUEST
+        from radio.profile import STATE, REQUEST
         loop = SimpleNamespace(metadata=dict(inputs={"x":STATE},outputs={"x":STATE,"r":REQUEST}))
-        with patch("warehouse.graph.discover",return_value={"loop":loop}), self.assertRaises(ValueError):
+        with patch("network.pipeline.discover",return_value={"loop":loop}), self.assertRaises(ValueError):
             resolve({"a":"loop"},dict(connections={"a.x":"a.x"},outputs={"requests":"a.r"}))
 
     def test_motion(self):
@@ -102,7 +102,7 @@ class Beta(unittest.TestCase):
 
     @unittest.skipUnless(os.environ.get("MT_TEST_DIR"),"choose a scratch directory")
     def test_resume(self):
-        from physics import Physics
+        from controller.session import Physics
         path = Path(os.environ["MT_TEST_DIR"])/(uuid4().hex+".sqlite")
         cfg = settings(BETA)
         cfg.pop("radio_profile")
@@ -128,12 +128,12 @@ class Beta(unittest.TestCase):
             experiment(cfg,args)
 
     def test_render_isolation(self):
-        from warehouse import studio
+        from viewer import studio
         cfg = settings(DEFAULT)
         cfg.update(seconds=1)
         args = arguments(["--warehouse","--record","unused.mtr"])
         args.camera=True
-        with patch("warehouse.render.capture",side_effect=RuntimeError("disconnected")), \
+        with patch("viewer.render.capture",side_effect=RuntimeError("disconnected")), \
              patch.object(studio,"save_record") as save:
             result = experiment(cfg,args)
         self.assertEqual(result["camera_error"],"disconnected")
@@ -142,7 +142,7 @@ class Beta(unittest.TestCase):
 
     @unittest.skipUnless(os.environ.get("MT_TEST_ENGINES")=="1","use --engines")
     def test_exchange(self):
-        from ranging import ranging
+        from radio.ranging import ranging
         cfg = settings(BETA)
         a,b = [0.,0.,0.],[3.,4.,0.]
         profile = dict(cfg["radio_profile"],mode="ray",direct=1.,paths=[],block_seed=42,jitter_ns=0.)
@@ -164,22 +164,11 @@ class Beta(unittest.TestCase):
         import sys
         import socket
         import json
-        from physics import Physics
+        from controller.session import Physics
         temp = Path(os.environ["MT_TEST_DIR"]).resolve()/uuid4().hex
         temp.mkdir()
-        def ssl(*cmd):
-            subprocess.run([os.environ["MT_OPENSSL"],*cmd],cwd=temp,check=True,
-                           stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
-        ssl("req","-x509","-newkey","rsa:2048","-nodes","-days","1","-subj","/CN=temporary-test",
-            "-addext","basicConstraints=critical,CA:TRUE","-addext","keyUsage=critical,keyCertSign,cRLSign",
-            "-keyout","ca.key","-out","ca.pem")
-        for host,usage in (("localhost","serverAuth"),("controller","clientAuth")):
-            ssl("req","-newkey","rsa:2048","-nodes","-subj","/CN="+host,
-                "-out",host+".csr","-keyout",host+".key")
-            (temp/"ext").write_text("subjectAltName=DNS:"+host+"\nextendedKeyUsage="+usage+
-                "\nbasicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\n")
-            ssl("x509","-req","-days","1","-in",host+".csr","-CA","ca.pem","-CAkey","ca.key",
-                "-CAcreateserial","-extfile","ext","-out",host+".pem")
+        from tls_fixture import issue_certificates
+        issue_certificates(temp)
         cfg = settings(DEFAULT)
         cfg["seconds"] = 2
         cfg["seeds"] = [42,100]

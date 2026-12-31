@@ -35,12 +35,13 @@
           "payload": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["manifest_id","scene_sha256","engine","engine_version","physics_hz","ticks_per_window","frame","seed","config"],
+            "required": ["manifest_id","scene_sha256","worker_signature","engine","engine_version","physics_hz","ticks_per_window","frame","seed","config"],
             "properties": {
               "manifest_id": {"type":"string","pattern":"^[A-Za-z][A-Za-z0-9_.-]{0,95}$"},
               "scene_sha256": {"type":"string","pattern":"^[a-f0-9]{64}$"},
               "engine": {"type":"string","pattern":"^[A-Za-z][A-Za-z0-9_.-]{0,95}$"},
               "engine_version": {"type":"string","minLength":1},
+              "worker_signature": {"type":"string","pattern":"^[a-f0-9]{64}$"},
               "physics_hz": {"type":"integer","minimum":1,"maximum":9223372036854775807},
               "ticks_per_window": {"type":"integer","minimum":1,"maximum":9223372036854775807},
               "frame": {"type":"object"},

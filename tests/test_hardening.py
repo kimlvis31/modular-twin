@@ -6,11 +6,11 @@ import unittest
 from uuid import uuid4
 
 from main import arguments
-from ranging import ranging
-from warehouse.journal import audit_journal, pack, read_header
-from warehouse.motion import audit_motion, configure
-from warehouse.routes import Timeline, plan
-from warehouse.study import DEFAULT, DEFAULT_DATA, experiment, settings
+from radio.ranging import ranging
+from storage.journal import audit_journal, pack, read_header
+from environments.warehouse.motion import audit_motion, configure
+from environments.warehouse.routes import Timeline, plan
+from controller.experiment import DEFAULT, DEFAULT_DATA, experiment, settings
 
 DWM = DEFAULT.with_name("dwm3001cdk.json")
 
@@ -112,7 +112,7 @@ class Hardening(unittest.TestCase):
                          "enable MT_STRESS with a scratch directory")
     def test_two_hour_resume(self):
         from unittest.mock import patch
-        from warehouse.journal import Journal
+        from storage.journal import Journal
 
         db = Path(os.environ["MT_TEST_DIR"])/(uuid4().hex+".sqlite")
         cfg = settings(DEFAULT)
@@ -141,7 +141,7 @@ class Hardening(unittest.TestCase):
     @unittest.skipUnless(os.environ.get("MT_STRESS")=="1","enable MT_STRESS")
     def test_device_matrix(self):
         from unittest.mock import patch
-        from warehouse.medium import Network
+        from network.medium import Network
 
         step = Network.step
         def checked(net,ctx,world):

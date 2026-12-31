@@ -25,6 +25,13 @@ fi
 python --version
 ```
 
+## Deployment
+
+[Full, Controller and Worker packages](docs/deployment.md) share one source tree.
+The controller runs the experiment and the worker runs physics and camera jobs.
+The worker uses Isaac Sim's bundled Python. See the [source layout](docs/layout.md)
+for the module boundaries.
+
 ## Warehouse experiments
 
 [Run the DWM3001CDK profile](docs/dwm3001cdk.md) for channel 5/9 BPRF experiments,

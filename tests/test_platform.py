@@ -5,11 +5,12 @@ import os
 from pathlib import Path
 import unittest
 
-from physics import connection, Physics
-from physics_worker import FRAME
-from twin_wire import digest
-from warehouse.sources import audit, DEFAULT_DATA
-from warehouse.routes import center, plan, Timeline
+from controller.session import Physics
+from controller.connection import connection
+from common.contracts import FRAME
+from common.protocol import digest
+from environments.warehouse.sources import audit, DEFAULT_DATA
+from environments.warehouse.routes import center, plan, Timeline
 
 
 class Warehouse(unittest.TestCase):
@@ -78,8 +79,9 @@ class Warehouse(unittest.TestCase):
 
 class Experiments(unittest.TestCase):
     def test_obstacles_and_power(self):
-        from warehouse.medium import blocked, energy, occupied
-        from uwb_profile import antenna
+        from network.medium import blocked, occupied
+        from network.energy import energy
+        from common.contracts import antenna
         q = math.sqrt(.5)
         p = antenna({"p_m":[1,2,0],"q_wxyz":[q,0,0,q]},[1,0,1])
         self.assertAlmostEqual(math.dist(p,[5,3,1]),4.)
@@ -90,10 +92,10 @@ class Experiments(unittest.TestCase):
 
     def test_validation(self):
         from unittest.mock import mock_open, patch
-        from warehouse.study import validate_links
+        from controller.experiment import validate_links
         csv = "run,attempt,split,truth_m,observed_m,simulated_m\n" + (
             "x,1,holdout,5,8,5\nx,2,holdout,6,2,6\nx,3,holdout,1,,1\n")
-        with patch("warehouse.study.fingerprint",return_value="sample"):
+        with patch("controller.experiment.fingerprint",return_value="sample"):
             with patch.object(Path,"open",mock_open(read_data=csv)):
                 r = validate_links(Path("unused.csv"))
                 self.assertAlmostEqual(r["observed_rate"],2/3)
@@ -107,8 +109,8 @@ class Experiments(unittest.TestCase):
         import io, json
         from unittest.mock import patch
         from main import arguments
-        from warehouse.study import settings, DEFAULT, experiment
-        from warehouse import studio
+        from controller.experiment import settings, DEFAULT, experiment
+        from viewer import studio
         captured = []
         def record(path,data):
             captured.append(data)
@@ -147,12 +149,12 @@ class Experiments(unittest.TestCase):
         import base64, io
         from unittest.mock import patch
         from main import arguments
-        from warehouse.study import settings, DEFAULT, experiment
+        from controller.experiment import settings, DEFAULT, experiment
         cfg = settings(DEFAULT)
         cfg.update(seconds=1)
         flags = ["--warehouse","--physics","isaac","--dashboard","unused.html"]
         trace = io.BytesIO()
-        with patch("warehouse.studio.export") as export:
+        with patch("viewer.studio.export") as export:
             baseline = experiment(cfg,arguments(flags))
             camera = experiment(cfg,arguments(flags+["--camera"]),trace)
         for key in ("path_sha256","decisions_sha256","runs"):
@@ -165,7 +167,7 @@ class Experiments(unittest.TestCase):
             image = base64.b64decode(frame["jpeg"],validate=True)
             self.assertTrue(image.startswith(b"\xff\xd8") and image.endswith(b"\xff\xd9"))
         self.assertNotEqual(frames[0]["jpeg"],frames[-1]["jpeg"])
-        from warehouse.desktop import QApplication, Viewer
+        from viewer.desktop import QApplication, Viewer
         app = QApplication.instance() or QApplication(["test", "-platform", "offscreen"])
         viewer = Viewer(export.call_args.args[1])
         try:
@@ -188,7 +190,7 @@ class Experiments(unittest.TestCase):
             app.processEvents()
 
     def test_ports(self):
-        from warehouse.medium import resolve
+        from network.pipeline import resolve
         with self.assertRaises(ValueError):
             resolve(dict(estimate="p2",risk="p1",policy="p3"))
         with self.assertRaises(ValueError):
@@ -196,7 +198,7 @@ class Experiments(unittest.TestCase):
 
     def test_repeat(self):
         from main import arguments
-        from warehouse.study import settings, DEFAULT, experiment
+        from controller.experiment import settings, DEFAULT, experiment
         cfg = settings(DEFAULT)
         cfg.update(fleet=2,people=2,jobs="hour",seconds=3,slots=2,seeds=[31,55])
         args = arguments(["--warehouse"])
@@ -222,7 +224,7 @@ class Experiments(unittest.TestCase):
     @unittest.skipUnless(os.environ.get("MT_TEST_ENGINES")=="1", "use --engines")
     def test_warehouse_engines(self):
         from main import arguments
-        from warehouse.study import settings, DEFAULT, experiment
+        from controller.experiment import settings, DEFAULT, experiment
         cfg = settings(DEFAULT)
         cfg.update(seconds=2, screens=[[10.,1.,0.,60.,56.,3.]], occluded_loss=0.)
         cfg.update(policies=["fixed"])

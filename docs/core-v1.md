@@ -88,7 +88,7 @@ Each frame is a four-byte unsigned big-endian body length followed by exactly th
 
 | Request → reply | Payload and invariant |
 | --- | --- |
-| `open → ready` | The run manifest pins scenario and code hashes, module versions, scene and mounts, seeds, engine versions, frame, units and clock. Send the worker's subset plus manifest ID. Worker verifies local artifacts and settings before echoing the ID and returning its base tick. Control frames use null step and times. |
+| `open → ready` | The run manifest pins scenario and code hashes, module versions, scene and mounts, seeds, engine versions, frame, units and clock. Send the worker's subset plus manifest ID. The opening payload includes a top-level `worker_signature` covering the shared and worker implementation. Use matching release packages or the same checkout on both hosts. The worker verifies local artifacts and settings before echoing the ID and returning its base tick. Control frames use null step and times. |
 | `advance → result` | Exact run, worker, step k, B(k), B(k+1) and registered request/reply schema IDs. For physics, `physics.advance.v1` carries `ticks=N` plus a `commands` array (empty for scene-driven motion). `physics.result.v1` returns `end_tick` and `poses` matching the pose stream. Require `end_tick = base_tick + (k+1)*N`. |
 | `commit → committed` | Same step and interval, empty payload. Worker retains a committed high-water mark. A duplicate commit returns its previous acknowledgement. |
 | `close → closed` | Empty payload and null step and times. Release the session after the last commit or on abort. An abort never rolls physics back in place. |
