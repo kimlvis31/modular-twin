@@ -39,6 +39,10 @@ def arguments(argv=None):
     p.add_argument("--journal",type=Path,help="Store committed windows and recoverable state in SQLite")
     p.add_argument("--resume",action="store_true")
     p.add_argument("--reconnect",type=int,default=0,help="Bounded retries after worker connection loss")
+    action.add_argument("--compare-receivers",action="store_true",help="DWM matched waveform benchmark")
+    action.add_argument("--fit-materials",type=Path,help="Fit DWM3001CDK material corrections from isolated paths")
+    action.add_argument("--bern",type=Path,help="Evaluate TWR-CLOUD-Bern 40-agents.json")
+    p.add_argument("--dwm-channel",type=int,choices=(5,9),help="Override DWM3001CDK channel")
     action.add_argument("--verify-journal",type=Path,help="Check every committed SQLite step and request")
     action.add_argument("--audit-data", action="store_true")
     action.add_argument("--validate-links", type=Path)
@@ -60,6 +64,10 @@ def arguments(argv=None):
     p.add_argument("--port", type=int, default=5607)
     p.add_argument("--trace", type=Path, help="create a new evaluation-only JSONL file")
     args = p.parse_args(argv)
+    if args.compare_receivers or args.bern or args.fit_materials:
+        args.dwm_channel = args.dwm_channel or 5
+    elif args.dwm_channel and not args.warehouse:
+        p.error("Select a DWM3001CDK experiment with --dwm-channel")
     if (args.resume or args.reconnect) and (not args.journal or args.trace):
         p.error("Recovery requires --journal without --trace")
     if args.reconnect<0 or (args.journal and (not args.warehouse or args.plan_only)):
@@ -198,6 +206,22 @@ def main():
             else:
                 from warehouse.journal import replay
                 show(replay(args.replay,args.first,args.count or 2400))
+        elif args.fit_materials:
+            from warehouse.calibration import fit
+            from warehouse.device import configure as configure_device
+            from warehouse.study import DEFAULT, settings
+            cfg = settings(DEFAULT.with_name("dwm3001cdk.json"))
+            cfg["device"]["channel"] = args.dwm_channel
+            configure_device(cfg)
+            print(json.dumps(fit(args.fit_materials,cfg),indent=2,allow_nan=False))
+        elif args.compare_receivers or args.bern:
+            from warehouse.benchmark import compare, bern
+            from warehouse.study import DEFAULT, settings
+            profile = settings(DEFAULT.with_name("dwm3001cdk.json"))["radio_profile"]
+            with ranging("matlab","auto","adaptive") as measure:
+                result = (bern(args.bern,measure,profile,args.dwm_channel) if args.bern else
+                          compare(measure,profile,[31,53,79,101],args.dwm_channel))
+                print(json.dumps(result,indent=2,allow_nan=False))
         elif args.verify_journal:
             from warehouse.journal import audit_journal
             print(json.dumps(audit_journal(args.verify_journal),indent=2))

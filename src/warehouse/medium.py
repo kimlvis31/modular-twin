@@ -3,7 +3,7 @@ from collections import Counter, defaultdict
 import itertools
 import math
 from twin_wire import check, digest
-from warehouse import metrics, packets
+from warehouse import metrics, packets, device
 from warehouse.graph import Pipeline, resolve
 from uwb_profile import SCHEMAS, OBS
 from warehouse.propagation import blocked, captured, link
@@ -77,6 +77,8 @@ class Network:
         self.seen = {key:t for key,t in self.seen.items() if t>now}
         cfg,e = self.cfg,self.cfg["energy"]
         counts = self.stats
+        limit = cfg.get("run_attempt_budget")
+        budget = self.budget if not limit else min(self.budget,max(0,limit-counts["attempts"]))
         mac = cfg.get("mac")
         waveform = "radio_profile" in cfg
         ledger = Ledger(cfg,self.tags,now,end) if mac else None
@@ -87,12 +89,13 @@ class Network:
         pending,self.book = self.book,[]
         truth = world.at(now)[0]
         for names,pair in self.pairs.items():
-            out = pair.decide(ctx,min(cfg["slots"],self.budget))
+            out = pair.decide(ctx,min(cfg["slots"],budget))
             counts["delivered"] += len(out["observations"])
             risk = out["risks"][0]["level"] if out["risks"] else "unknown"
             for req in out["requests"]:
                 qid = req["request_id"]
                 self.remember(names,qid,req["deadline_ns"])
+                counts["generated"] += 1
                 self.book.append((names,qid,0,req["earliest_ns"],req["deadline_ns"],req["priority"]))
             obs = pair.observation
             d = dict(pair=names,risk=risk,age_ns=pair.age_ns,stale=pair.stale,
@@ -121,10 +124,18 @@ class Network:
                 names,qid,retry,deadline,priority = entry
                 if start>=deadline:
                     counts["expired"] += 1
-                elif len(attempts)+len(active)>=self.budget:
+                elif len(attempts)+len(active)>=budget:
                     denied.add("/".join(names))
                     counts["budget_denied"] += 1
                     counts["rejected"] += 1
+                elif mac and len(active)>=mac.get("parallel_limit",8):
+                    counts["capacity_wait"] += 1
+                    if slot+1<cfg["slots"]:
+                        slots[slot+1].append(entry)
+                    else:
+                        denied.add("/".join(names))
+                        counts["rejected"] += 1
+                        counts["capacity_denied"] += 1
                 elif used.intersection(names) or max(busy[n] for n in names)>start:
                     counts["busy"] += 1
                     if slot+1<cfg["slots"]:
@@ -136,7 +147,10 @@ class Network:
                     active.append(dict(pair=names,slot=slot,request_id=qid,retry=retry,deadline=deadline,
                                        priority=priority,at_ns=start,id=f"{names[0]}-{names[1]}-{k}-{slot}"))
                     used.update(names)
-                    self.last["/".join(names)] = start
+                    flow = "/".join(names)
+                    counts["gap/"+flow] = max(counts["gap/"+flow],start-self.last.get(flow,0))
+                    self.last[flow] = start
+                    counts["grant/"+flow] += 1
             if not active:
                 continue
             if waveform:
@@ -165,16 +179,19 @@ class Network:
                 if item["status"]!="ok":
                     item["reading_m"] = None
                     if item["retry"]<cfg["retries"] and slot+1<cfg["slots"]:
+                        counts["requeued"] += 1
                         slots[slot+1].append((names,item["request_id"],item["retry"]+1,
                                               item["deadline"],item["priority"]))
                 if "failure" in item:
                     counts["failure_"+item["failure"]] += 1
+                if item["status"]=="ok":
+                    counts["success/"+"/".join(names)] += 1
                 counts[item["status"]] += 1
                 counts["attempts"] += 1
                 counts["blocked"] += bool(item["obstacles"])
                 counts["retries"] += int(item["retry"]>0)
                 frames = len(item["legs"]) if waveform else 1 if failed else 3
-                frame = packets.AIR if waveform else item["frame_ns"]
+                frame = item["legs"][0]["air_ns"] if waveform else item["frame_ns"]
                 item["airtime_ns"] = frame*frames
                 counts["offered_ns"] += frame*frames
                 if waveform:
@@ -254,13 +271,34 @@ class Network:
                 if air:
                     item["frame_ns"] = air//3
 
+    def service(self):
+        """Include every configured link, even ones that were never granted a slot."""
+        s = self.stats
+        flows = {}
+        for pair in self.pairs:
+            key = "/".join(pair)
+            flows[key] = dict(granted=s["grant/"+key],ok=s["success/"+key],
+                              max_gap_ns=max(s["gap/"+key],self.elapsed-self.last.get(key,0)))
+        def jain(field):
+            xs = [v[field] for v in flows.values()]
+            return sum(xs)**2/(len(xs)*sum(x*x for x in xs)) if any(xs) else None
+        offered = len(flows)+s["generated"]+s["requeued"]
+        check(offered==s["attempts"]+s["expired"]+s["rejected"]+len(self.book),
+              "Unaccounted MAC request")
+        return dict(flows=flows,offered=offered,generated=s["generated"],requeued=s["requeued"],
+                    capacity_wait=s["capacity_wait"],capacity_denied=s["capacity_denied"],
+                    unserved=sum(v["granted"]==0 for v in flows.values()),
+                    without_success=sum(v["ok"]==0 for v in flows.values()),
+                    grant_jain=jain("granted"),success_jain=jain("ok"))
+
     def summary(self):
         s = self.stats
         return dict(**{key:s[key] for key in ("attempts","ok","collision","lost","overrun","blocked","below_threshold",
                                              "retries","budget_denied","busy","expired","rejected","delivered",
                                              "occupied_ns","offered_ns")},
                     failure_reasons={k[8:]:v for k,v in s.items() if k.startswith("failure_")},
-                    attempt_budget=self.budget,
+                    attempt_budget=self.budget,run_attempt_budget=self.cfg.get("run_attempt_budget"),
+                    phy=device.diagnostics(s),service=self.service(),
                     pending_reports=sum(len(p.inbox) for p in self.pairs.values()),
                     pending_requests=len(self.book),
                     mae_m=s["abs_error"]/s["ok"] if s["ok"] else None,

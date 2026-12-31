@@ -173,20 +173,35 @@ def audit_journal(path):
         cp,checksum = unpack(blob)
         check(digest(cp)==checksum,"Damaged checkpoint")
         path_hash,trace_hash = TraceHash(),TraceHash()
-        count = requests = 0
+        head,summary = read_header(db)
+        check(head["manifest_id"]=="m"+digest(head["manifest"]) and
+              head["manifest"]["scene_hash"]==digest(head["scene"]),"Journal manifest mismatch")
+        count = requests = links = 0
+        series = iter(db.execute("SELECT k,condition,pair,reading,age_ns,risk FROM links ORDER BY k,rowid"))
         for k,blob,checksum in db.execute("SELECT k,payload,checksum FROM steps ORDER BY k"):
             row = unpack(blob)
             check(k==count==row["step_id"] and digest(row)==checksum,"Damaged step")
             path_hash.update(encode(row["poses"]))
             trace_hash.update(encode(row["results"]))
+            expected = []
             for label,data in row["results"].items():
                 for d in data["decisions"]:
+                    expected.append((k,label,"/".join(d["pair"]),d["range_m"],d["age_ns"],d["risk"]))
                     for r in d["requests"]:
                         check(db.execute("SELECT 1 FROM requests WHERE condition=? AND pair=? AND id=?",
                               (label,"/".join(d["pair"]),r["request_id"])).fetchone(),"Missing request")
                         requests += 1
+            actual = [next(series,None) for _ in expected]
+            check(None not in actual and sorted(actual)==sorted(expected),"Journal link mismatch")
+            links += len(expected)
             count += 1
+        check(next(series,None) is None,"Unexpected journal link")
+        if summary is not None:
+            check(summary["steps"]==count==head["manifest"]["clock"]["windows"] and
+                  summary["run_id"]==head["run_id"] and summary["manifest_id"]==head["manifest_id"] and
+                  summary["path_sha256"]==cp["path"] and summary["decisions_sha256"]==cp["decisions"],
+                  "Journal summary mismatch")
         check(db.execute("SELECT count(*) FROM requests").fetchone()[0]==requests,"Request count")
         check(count==cp["next"] and path_hash.hexdigest()==cp["path"] and
               trace_hash.hexdigest()==cp["decisions"],"Journal hash mismatch")
-        return dict(steps=count,requests=requests,path_sha256=cp["path"],decisions_sha256=cp["decisions"])
+        return dict(steps=count,links=links,requests=requests,path_sha256=cp["path"],decisions_sha256=cp["decisions"])

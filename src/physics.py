@@ -21,6 +21,7 @@ def connection(engine, remote=None):
         ctx = ssl.create_default_context(cafile=os.environ["MT_CA"])
         ctx.load_cert_chain(os.environ["MT_CERT"], os.environ["MT_KEY"])
         with socket.create_connection((host, port), timeout=30) as raw:
+            raw.setsockopt(socket.IPPROTO_TCP,socket.TCP_NODELAY,1)
             with ctx.wrap_socket(raw, server_hostname=host) as sock:
                 yield sock
         return
@@ -104,6 +105,18 @@ class Physics:
 
     def commit(self):
         self.rpc.call("commit", self.interval)
+
+    def finish_session(self,exc_type,exc,tb):
+        # ExitStack closes the socket next. A broken transport cannot acknowledge
+        # a close RPC, and a second failure would obscure the original error.
+        if isinstance(exc,(ConnectionError,TimeoutError,ssl.SSLError)):
+            return
+        try:
+            self.close()
+        except (OSError,RuntimeError,ValueError) as close_error:
+            if exc is None:
+                raise
+            exc.add_note(f"Worker close also failed: {close_error}")
 
     def close(self):
         self.rpc.call("close")

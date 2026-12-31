@@ -18,16 +18,25 @@ def neighbors(point):
     return [(r-1,c), (r+1,c), (r,c-1), (r,c+1)]
 
 
-def plan(root, fleet=1, jobs="first", people=1, assets="procedural"):
+def plan(root, fleet=1, jobs="first", people=1, assets="procedural", *, parking_mode="original"):
     grid, docks, ins, outs, hashes = cross(root)
     walk = set(cells(grid,-5) + cells(grid,-2))
-    # Dedicated waiting bays below the main aisle, clear of active dock approaches.
-    bays = [(60,c) for c in range(2,87) if c % 4 == 1 and grid[60][c] == -2]
-    parking = [(60, 29)] + [b for b in bays if abs(b[1]-29) > 2]
+    check(parking_mode in ("original","inset"),"Unknown parking mode")
+    # Keep the first truck staged for inbound work. Leave room for empty returns.
+    row = 58 if parking_mode=="inset" else 60
+    bays = [(row,c) for c in range(2,87) if c%4==1 and grid[row][c]==-2 and grid[60][c]==-2]
+    parking = [(row,29)] + [b for b in bays if abs(b[1]-29)>2]
+    initial = [(60,29)] + parking[1:]
+    def vehicle_center(cell):
+        x,y = center(cell)
+        # Rear corner sweep at the south dock. Cargo remains at the original cell.
+        if parking_mode=="inset" and cell[0]==60:
+            y += .5
+        return [x,y]
     check(1 <= fleet <= 8 and 1 <= people <= 8 and jobs in ("first","hour"), "Fleet or workload")
     walk.difference_update(parking[:fleet])
     units = [f"forklift{i+1}" for i in range(fleet)]
-    tracks = {name: [[0, *center(parking[i])]] for i, name in enumerate(units)}
+    tracks = {name: [[0, *vehicle_center(initial[i])]] for i, name in enumerate(units)}
     free = [0]*fleet
     reserved, events, releases = set(), [], {}
     available = [(33,30)] + [p for p in cells(grid,0) if p[0] in (29,33,57,4) and p!=(33,30)]
@@ -69,7 +78,8 @@ def plan(root, fleet=1, jobs="first", people=1, assets="procedural"):
         ready = max(request, releases[key] if phase else 0)
         i = min(range(fleet), key=lambda j:(max(free[j],ready), free[j], j))
         bay = parking[i]
-        path = [bay] + route(bay,source) + [source]*2
+        origin = bay if free[i] else initial[i]
+        path = [origin] + route(origin,source) + [source]*2
         pick = len(path)-1
         path += route(source,target) + [target]*2
         drop = len(path)-1
@@ -82,8 +92,8 @@ def plan(root, fleet=1, jobs="first", people=1, assets="procedural"):
         for s,(a,b) in enumerate(zip(path,path[1:])):
             reserved.update(footprint(t+s,a,b))
         if t > free[i]:
-            tracks[name].append([t,*center(bay)])
-        tracks[name].extend([t+s,*center(pt)] for s,pt in enumerate(path[1:],1))
+            tracks[name].append([t,*vehicle_center(origin)])
+        tracks[name].extend([t+s,*vehicle_center(pt)] for s,pt in enumerate(path[1:],1))
         free[i] = t + len(path)-1
         if not phase:
             releases[key] = t + drop

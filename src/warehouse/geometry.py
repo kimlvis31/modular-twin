@@ -45,17 +45,22 @@ def interpolate(a,b,t):
                 q_wxyz=[math.cos(yaw/2),0.,0.,math.sin(yaw/2)])
 
 
+def scene_index(scene):
+    """Share immutable geometry across decision intervals, never packet state."""
+    walls = {f"screen{i}":box for i,box in enumerate(scene["radio_scene"]["screens"])}
+    for i,(code,x,y,w) in enumerate(blocks(scene["grid"])):
+        if code==-1:
+            walls[f"wall{i}"] = [x-w/2,y-.54,0,x+w/2,y+.54,2.4]
+    return Timeline(scene),walls
+
+
 class Window:
     """A read-only physical interval shared across conditions. No policy state."""
-    def __init__(self,scene,rows,start_s):
+    def __init__(self,scene,rows,start_s,index=None):
         self.library = "asset_hashes" in scene
         self.start_s = start_s
-        self.timeline = Timeline(scene)
+        self.timeline,self.static = index if index is not None else scene_index(scene)
         self.mounts = scene["radio_scene"]["mounts"]
-        self.static = {f"screen{i}":box for i,box in enumerate(scene["radio_scene"]["screens"])}
-        for i,(code,x,y,w) in enumerate(blocks(scene["grid"])):
-            if code==-1:
-                self.static[f"wall{i}"] = [x-w/2,y-.54,0,x+w/2,y+.54,2.4]
         self.rows = {name:[] for name in scene["tracks"]}
         for row in rows:
             self.rows[row["body_id"]].append(row)

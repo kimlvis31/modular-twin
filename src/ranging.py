@@ -3,6 +3,7 @@
 from contextlib import contextmanager
 import math
 import json
+from collections import OrderedDict, namedtuple
 import os
 from pathlib import Path
 import sys
@@ -43,13 +44,50 @@ def ranging(backend, channel, receiver="peak"):
             if len(values)!=12 or not all(math.isfinite(v) and v>=0 for v in values):
                 raise ValueError("Invalid three-leg exchange")
             return values
+        cache = OrderedDict()
+        info = namedtuple("CacheInfo","hits misses maxsize currsize")
+        calls = dict(engine_calls=0,batches=0,misses=0,hits=0)
+        def clear():
+            cache.clear()
+            calls.update(dict.fromkeys(calls,0))
+        def packets(jobs):
+            # Freeze hits before eviction, coalesce duplicates only within this leg.
+            keys = [(float(d),model,json.dumps(opts,allow_nan=False,sort_keys=True),
+                     "channel_number" in opts) for d,model,opts in jobs]
+            values = {k:cache[k] for k in keys if k in cache}
+            missing = list(dict.fromkeys(k for k in keys if k not in values))
+            if len(missing)>1:
+                rows = [dict(distance=d,model=model,settings=encoded,dwm=dwm)
+                        for d,model,encoded,dwm in missing]
+                raw = json.loads(engine.mt_batch(json.dumps(rows,allow_nan=False),receiver))
+                if not isinstance(raw,list) or len(raw)!=len(missing):
+                    raise ValueError("MATLAB batch length mismatch")
+                values.update(zip(missing,raw))
+                calls["batches"] += 1
+            elif missing:
+                d,model,encoded,dwm = missing[0]
+                method = engine.mt_dwm if dwm else engine.mt_packet
+                values[missing[0]] = method(d,model,receiver,encoded)
+            calls["engine_calls"] += bool(missing)
+            calls["misses"] += len(missing)
+            calls["hits"] += len(keys)-len(missing)
+            result = [json.loads(values[k]) for k in keys]
+            for data in result:
+                if data["status"]=="ok" and not (0<=data["tof_ns"]<1e6):
+                    raise ValueError("Invalid packet timestamp")
+            for key in keys:
+                cache[key] = values[key]
+                cache.move_to_end(key)
+                if len(cache)>256:
+                    cache.popitem(last=False)
+            return result
         def packet(distance,model,settings):
-            raw = engine.mt_packet(float(distance),model,receiver,json.dumps(settings,allow_nan=False))
-            data = json.loads(raw)
-            if data["status"]=="ok" and not (0<=data["tof_ns"]<1e6):
-                raise ValueError("Invalid packet timestamp")
-            return data
+            return packets([(distance,model,settings)])[0]
         measure.packet = packet
+        measure.packets = packets
+        measure.calls = calls
+        measure.cache_info = lambda: info(calls["hits"],calls["misses"],256,len(cache))
+        measure.cache_clear = clear
         measure.runtime = dict(matlab=engine.version(),communications=engine.eval("getfield(ver('comm'),'Version')"))
         measure.exchange = exchange
         yield measure

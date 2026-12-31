@@ -22,7 +22,8 @@ class Replay:
                 check(library_hashes()==self.scene["asset_hashes"],"Changed USD assets")
         else:
             from warehouse.motion import configure
-            self.scene = plan(root,c["fleet"],c["jobs"],c["people"],c.get("assets","procedural"))
+            self.scene = plan(root,c["fleet"],c["jobs"],c["people"],c.get("assets","procedural"),
+                              parking_mode=(c.get("motion") or {}).get("parking","original"))
             configure(self.scene,c.get("motion"))
             if "radio_scene" in c:
                 self.scene["radio_scene"] = c["radio_scene"]

@@ -8,6 +8,8 @@ def validate(cfg):
     if "mac" not in cfg:
         return
     m = cfg["mac"]
+    check(type(m.get("parallel_limit",1)) is int and 1<=m.get("parallel_limit",1)<=8,
+          "Expected 1..8 simultaneous exchanges")
     check(all(type(m[k]) in (int,float) for k in
               ("tx_dbm","reference_loss_db","noise_dbm","path_exponent","min_sinr_db",
                "sleep_ma","wake_ma","process_ma")),"MAC values")
@@ -56,17 +58,24 @@ class Ledger:
 
     def packets(self,names,legs,failed):
         wake = self.m["wake_us"]*1000
+        guard = self.m.get("rx_guard_us",0)*1000
+        until = 0
         for i,tag in enumerate(names):
-            t = self.add(tag,legs[0]["tx_ns"]-wake,"wake",wake)
+            first_guard = guard if i else 0
+            t = self.add(tag,legs[0]["tx_ns"]-wake-first_guard,"wake",wake)
             for j,leg in enumerate(legs):
-                t = self.add(tag,t,"idle",leg["tx_ns"]-t)
-                t = self.add(tag,t,"tx" if i==j%2 else "rx",leg["air_ns"])
+                sending = i==j%2
+                early = 0 if sending else guard
+                tail = 0 if sending or not guard else leg["arrival_ns"]-leg["tx_ns"]
+                t = self.add(tag,t,"idle",leg["tx_ns"]-early-t)
+                t = self.add(tag,t,"tx" if sending else "rx",leg["air_ns"]+early+tail)
             if failed:
                 t = self.add(tag,t,"timeout" if i==j%2 else "idle",self.m["timeout_us"]*1000)
             else:
-                t = self.add(tag,t,"idle",math.ceil(legs[-1]["delay_ns"]))
+                t = self.add(tag,t,"idle",max(0,math.ceil(legs[-1]["delay_ns"])-tail))
             t = self.add(tag,t,"process",self.m["process_us"]*1000)
-        return t+wake
+            until = max(until,t+wake+guard)
+        return until
 
     def finish(self,totals):
         breakdown = {}
@@ -78,6 +87,8 @@ class Ledger:
                 durations[event["state"]] += event["end_ns"]-event["start_ns"]
             check(sum(durations.values())==self.end-self.start,"Radio clock")
             amount = self.e["volts"]*sum(amps[k+"_ma"]*v for k,v in durations.items())/1e9
+            board = self.e["volts"]*self.m.get("board_ma",0)*(self.end-self.start)/1e9
+            amount += board
             totals[tag] += amount
-            breakdown[tag] = dict(energy_mj=amount,durations_ns=dict(durations),events=events)
+            breakdown[tag] = dict(energy_mj=amount,board_mj=board,durations_ns=dict(durations),events=events)
         return breakdown

@@ -8,9 +8,10 @@ from twin_wire import check
 def configure(scene, settings):
     if not settings:
         return scene
-    check(settings.keys()=={"blend_s","speed_mps","loaded_mps","accel_mps2","radius_m",
+    check(settings.get("crossing","scripted") in ("scripted","yield"),"Unknown crossing mode")
+    check(settings.keys()-{"crossing","parking"}=={"blend_s","speed_mps","loaded_mps","accel_mps2","radius_m",
                             "walk_mps","clearance_m"} and
-          all(type(v) in (float,int) and 0<v<100 for v in settings.values()),"Motion parameters")
+          all(type(v) in (float,int) and 0<v<100 for k,v in settings.items() if k not in ("crossing","parking")),"Motion parameters")
     r = settings["blend_s"]
     # At constant grid speed v, a quadratic 90-degree blend has minimum radius v*r/sqrt(2).
     check(r<=.5 and settings["radius_m"]<=1.1*r/sqrt(2),"Turn radius exceeds aisle blend")
@@ -32,7 +33,82 @@ def configure(scene, settings):
         for field in ("start_s","picked_s","dropped_s","returned_s"):
             event[field] = (event[field]+(0 if field=="start_s" else 2*r if field=="returned_s" else r))*times[event["truck"]]
     scene["duration_s"] = (scene["duration_s"]+2*r)*times["forklift1"]
+    if settings.get("crossing")=="yield":
+        schedule_crossings(scene)
     return scene
+
+
+def schedule_crossings(scene):
+    """Reserve one crossing per worker against the planned A03 traffic at 60 Hz."""
+    from warehouse.routes import Timeline
+    from functools import lru_cache
+
+    settings = scene["motion"]
+    margin = settings["clearance_m"]
+    reservations = {}
+    trucks = sorted(n for n in scene["tracks"] if n.startswith("forklift"))
+    walkers = sorted(n for n in scene["tracks"] if n.startswith("worker"))
+    # Avoid the A03 turn pocket while waiting. Shift the second lane two cells north.
+    for name in walkers[1::2]:
+        for p in scene["tracks"][name]:
+            p[2] += 2.2
+    timeline = Timeline(scene)
+
+    def body(name,t,loaded=False):
+        p,q = timeline.at(name,t)
+        return footprint(dict(p_m=p,q_wxyz=q,body_id=name),loaded)
+
+    @lru_cache(maxsize=4096)
+    def traffic(tick):
+        t = tick/60
+        cargo = timeline.cargo(t)
+        owners = {row[0] for row in cargo.values()}
+        return cargo,[(n,body(n,t,n in owners)) for n in trucks]
+
+    for name in walkers:
+        pts = scene["tracks"][name]
+        start,end = pts[1][0],pts[-1][0]
+        blend = settings["blend_s"]*scene["scales"][name]
+        first = int((start-blend)*60)
+        last = int((end+blend)*60)+1
+        samples = [body(name,tick/60) for tick in range(first,last+1)]
+        def conflict(tick,box):
+            cargo,vehicles = traffic(tick)
+            x,y = box[0]
+            for other,obj in vehicles:
+                if abs(x-obj[0][0])<3+margin and abs(y-obj[0][1])<3+margin and gap(box,obj)<margin:
+                    return other
+            for other in walkers:
+                if other==name:
+                    continue
+                obj = body(other,tick/60 if other in reservations else 0)
+                if gap(box,obj)<margin:
+                    return other
+            for obstacle,obj in nearby_obstacles(scene["grid"],cargo,box):
+                if gap(box,obj)<margin:
+                    return obstacle
+            return None
+        reasons = set()
+        for wait in range(0,60*60+1,15):
+            if wait:
+                check(not any(conflict(k,samples[0]) for k in range(first+wait-15,first+wait)),
+                      f"Unsafe waiting position for {name}")
+            for offset,box in enumerate(samples):
+                reason = conflict(first+wait+offset,box)
+                if reason:
+                    reasons.add(reason)
+                    break
+            else:
+                break
+        else:
+            raise ValueError(f"No clear crossing for {name} within 60 seconds")
+        for p in pts[1:]:
+            p[0] += wait/60
+        timeline.times[name] = [p[0] for p in pts]
+        reservations[name] = dict(wait_s=wait/60,depart_s=pts[1][0]-blend,
+                                  arrive_s=pts[-1][0]+blend,blocked_by=sorted(reasons))
+    scene["crossings"] = reservations
+    scene["duration_s"] = max([scene["duration_s"]]+[r["arrive_s"] for r in reservations.values()])
 
 
 def interpolate(pts,times,t,r):

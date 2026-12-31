@@ -137,7 +137,10 @@ def main():
         with socket.create_connection(("127.0.0.1", args.connect), timeout=15) as sock:
             sock.sendall(token)
             sock.settimeout(300)
-            serve(sock, factory(args.engine))
+            try:
+                serve(sock, factory(args.engine))
+            except ConnectionError as exc:
+                print("Local controller disconnected:",type(exc).__name__,file=sys.stderr)
     else:
         check(all([args.ca, args.cert, args.key, args.client_name]), "mTLS settings required")
         ctx = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH, cafile=args.ca)
@@ -150,6 +153,7 @@ def main():
                 peer, _ = listener.accept()
                 with peer:
                     peer.settimeout(300)
+                    peer.setsockopt(socket.IPPROTO_TCP,socket.TCP_NODELAY,1)
                     try:
                         with ctx.wrap_socket(peer, server_side=True) as sock:
                             check(("DNS", args.client_name) in sock.getpeercert()["subjectAltName"], "Client identity")

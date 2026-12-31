@@ -13,10 +13,10 @@ import uuid
 
 from physics import Physics, connection
 from physics_worker import FRAME, VERSIONS, worker_signature
-from warehouse.geometry import attach, Window
+from warehouse.geometry import attach, Window, scene_index
 from ranging import ranging
 from twin_wire import boundary, check, digest, encode, unique
-from warehouse.routes import Timeline, plan
+from warehouse.routes import plan
 from warehouse.sources import audit, DEFAULT_DATA, fingerprint, PROJECT
 from warehouse.medium import Network, resolve
 from warehouse.graph import timing
@@ -30,7 +30,7 @@ def settings(path):
     cfg = json.loads(Path(path).read_text(encoding="utf-8-sig"), object_pairs_hook=unique)
     encode(cfg)
     required = json.loads(DEFAULT.read_text(encoding="utf8")).keys()
-    optional = {"timing","graph","motion","propagation","radio_profile","mac","attempt_budget"}
+    optional = {"timing","graph","motion","propagation","radio_profile","mac","attempt_budget","device","run_attempt_budget"}
     check(required <= cfg.keys() <= required | optional
           and cfg["format"] == "mt.warehouse.v1", "Settings format")
     for key,lo,hi in (("start_s",0,86400),("seconds",1,86400),("slots",1,8),
@@ -53,6 +53,10 @@ def settings(path):
           0<=e["idle_ma"]<=min(e["tx_ma"],e["rx_ma"]) and 0<e["frame_us"]<=250, "Energy")
     resolve(cfg["modules"],cfg.get("graph"))
     from warehouse import propagation, mac
+    from warehouse.device import configure as configure_device
+    configure_device(cfg)
+    check(type(cfg.get("run_attempt_budget",1)) is int and cfg.get("run_attempt_budget",1)>0,
+          "Run attempt limit")
     propagation.validate(cfg)
     mac.validate(cfg)
     check("radio_profile" not in cfg or "propagation" in cfg,"Missing channel profile")
@@ -64,9 +68,10 @@ def settings(path):
         check("mac" in cfg,"Packet receiver requires MAC")
         check(r.get("snr_source","mac") in ("profile","mac") and 0<r.get("sync_min",.08)<=1,
               "Receiver SNR source or sync level")
-        check(r.keys() <= {"clock_ppm","antenna_ns","jitter_ns","snr_db","threshold","snr_source","sync_min"},
+        extra = {"equalizer","taps"} if "device" in cfg else set()
+        check(r.keys() <= extra | {"clock_ppm","antenna_ns","jitter_ns","snr_db","threshold","snr_source","sync_min"},
               "Unknown receiver setting")
-        check(cfg["mac"]["wake_us"]+cfg["mac"]["process_us"]+644<=1000,"HPRF exchange exceeds slot")
+        check(cfg["mac"]["wake_us"]+cfg["mac"]["process_us"]+(653 if cfg.get("device") else 644)<=1000,"HPRF exchange exceeds slot")
     timing(cfg)
     return cfg
 
@@ -116,10 +121,12 @@ def experiment(cfg, args, output=None):
     check(not (args.radio=="matlab" and args.channel!="ideal" and cfg.get("mac") and
                not cfg.get("radio_profile")),"Waveform MAC requires a receiver profile")
     specs = resolve(cfg["modules"],cfg.get("graph"))
-    scene = plan(DEFAULT_DATA,cfg["fleet"],cfg["jobs"],cfg["people"],cfg["assets"])
+    scene = plan(DEFAULT_DATA,cfg["fleet"],cfg["jobs"],cfg["people"],cfg["assets"],
+                     parking_mode=(cfg.get("motion") or {}).get("parking","original"))
     configure(scene,cfg.get("motion"))
     attach(scene,cfg)
-    timeline = Timeline(scene)
+    index = scene_index(scene)
+    timeline = index[0]
     p = {k:cfg[k] for k in ("fleet","people","jobs","start_s","assets")}
     p.update(scene_id="a03",radio_scene=scene["radio_scene"],view=args.view,motion=cfg.get("motion"))
     n = 60//cfg["rate_hz"]
@@ -176,21 +183,33 @@ def experiment(cfg, args, output=None):
             journal.recover(networks,path_hash,trace_hash)
         sock = stack.enter_context(connection(args.physics,remote))
         world = Physics(sock,run_id,"sim",params,args.physics,mid,scene)
-        stack.callback(world.close)
+        stack.push(world.finish_session)
         ready = time.perf_counter()
-        ping_ms = [world.heartbeat(start)]
+        ping_max = ping_total = world.heartbeat(start)
+        ping_count = 1
+        cost = dict(physics=0.,radio_and_policy=0.,commit=0.,storage=0.)
         for k in range(start,steps):
             if k>start and (k-start)%cfg["rate_hz"]==0:
-                ping_ms.append(world.heartbeat(k))
+                ping = world.heartbeat(k)
+                ping_count += 1
+                ping_total += ping
+                ping_max = max(ping_max,ping)
             a,b = boundary(k*n,60),boundary((k+1)*n,60)
             ctx = dict(run_id=run_id,step_id=k,t0_ns=a,t1_ns=b)
+            tic = time.perf_counter()
             world.on_boundary(ctx)
             rows = world.step({})["poses"]
+            arrived = time.perf_counter()
+            cost["physics"] += arrived-tic
             t = cfg["start_s"]+k*n/60
             cargo = timeline.cargo(t)
-            window = Window(scene,rows,cfg["start_s"])
+            window = Window(scene,rows,cfg["start_s"],index)
             decisions = {label:net.step(ctx,window) for label,net in networks.items()}
+            decided = time.perf_counter()
+            cost["radio_and_policy"] += decided-arrived
             world.commit()
+            ack = time.perf_counter()
+            cost["commit"] += ack-decided
             path_hash.update(encode(rows))
             trace_hash.update(encode(decisions))
             row = dict(kind="step",**ctx,scene_s=t,cargo=cargo,poses=rows,results=decisions)
@@ -202,15 +221,22 @@ def experiment(cfg, args, output=None):
             elif visual and (k%stride==0 or k==steps-1):
                 frames.append(frame_of(row))
             write(row)
+            cost["storage"] += time.perf_counter()-ack
         elapsed = time.perf_counter()-ready
         summary = dict(timing=timing(cfg),runtime=meta["runtime"],run_id=run_id,manifest_id=mid,path_sha256=path_hash.hexdigest(),
                        decisions_sha256=trace_hash.hexdigest(),steps=steps,actors=len(scene["tracks"]),
                        tasks=len(scene["events"]),completed=sum(e["dropped_s"]<=cfg["start_s"]+cfg["seconds"]
                                                                 for e in scene["events"]),
+                       crossings=scene.get("crossings",{}),
                        planned_end_s=scene["duration_s"],worker_retries=world.rpc.retries,
                        startup_s=ready-started,execution_s=elapsed,windows_per_s=(steps-start)/max(elapsed,1e-9),
-                       resumed_at=start,heartbeat_count=len(ping_ms),max_ping_ms=max(ping_ms),
+                       resumed_at=start,heartbeat_count=ping_count,max_ping_ms=ping_max,
                        runs={label:net.summary() for label,net in networks.items()})
+        summary["performance"] = dict(session_windows=steps-start,seconds=cost,
+            simulation_speed=(steps-start)/cfg["rate_hz"]/max(elapsed,1e-9),
+            packet_calls=dict(measure.calls) if hasattr(measure,"calls") else None,
+            packet_cache=measure.cache_info()._asdict() if hasattr(measure,"cache_info") else None,
+            transport="tls" if remote else "local",ping_mean_ms=ping_total/ping_count)
         if journal:
             journal.finish(summary)
             if visual:
@@ -251,11 +277,18 @@ def launch(args):
     if args.validate_links:
         return validate_links(args.validate_links)
     cfg = settings(args.warehouse)
+    if getattr(args,"dwm_channel",None):
+        from warehouse.device import configure as configure_device
+        check("device" in cfg,"--dwm-channel requires a DWM3001CDK scenario")
+        cfg["device"]["channel"] = args.dwm_channel
+        configure_device(cfg)
     if args.plan_only:
-        scene = plan(DEFAULT_DATA,cfg["fleet"],cfg["jobs"],cfg["people"],cfg["assets"])
+        scene = plan(DEFAULT_DATA,cfg["fleet"],cfg["jobs"],cfg["people"],cfg["assets"],
+                     parking_mode=(cfg.get("motion") or {}).get("parking","original"))
         configure(scene,cfg.get("motion"))
         attach(scene,cfg)
-        return dict(hash=digest(scene),events=scene["events"],planned_end_s=scene["duration_s"])
+        return dict(hash=digest(scene),events=scene["events"],planned_end_s=scene["duration_s"],
+                    crossings=scene.get("crossings",{}))
     if args.record:
         check(not args.record.exists() and args.record.suffix.lower()==".mtr"
               and args.record!=args.trace, "Use a new .mtr file")

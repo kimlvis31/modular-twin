@@ -27,6 +27,9 @@ python --version
 
 ## Warehouse experiments
 
+[Run the DWM3001CDK profile](docs/dwm3001cdk.md) for channel 5/9 BPRF experiments,
+matched receiver comparisons, measurement checks and workstation deployment.
+
 [Packet experiments and evaluation metrics](docs/warehouse-research.md) cover Phases 24.1–24.9.
 
 [Run the recoverable warehouse beta](docs/warehouse-beta.md) with SQLite checkpoints,

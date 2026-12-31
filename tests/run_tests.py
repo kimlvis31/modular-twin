@@ -19,6 +19,8 @@ os.environ["MT_TEST_ENGINES"] = "1" if ENGINES else "0"
 from test_platform import Warehouse, Experiments
 from test_beta import Beta
 from test_stability import Stability
+from test_dwm import Dwm
+from test_hardening import Hardening
 
 
 def example():
