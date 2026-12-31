@@ -29,6 +29,64 @@ def factory(engine):
     return create
 
 
+def server_context(args):
+    ctx = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH, cafile=args.ca)
+    ctx.verify_mode = ssl.CERT_REQUIRED
+    ctx.load_cert_chain(args.cert, args.key)
+    return ctx
+
+
+def serve_peer(peer, args, ctx=None):
+    with peer:
+        if ctx is None:
+            ctx = server_context(args)
+        try:
+            peer.settimeout(30)
+            peer.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            with ctx.wrap_socket(peer, server_side=True) as sock:
+                names = sock.getpeercert().get("subjectAltName", ())
+                check(("DNS", args.client_name) in names, "Client identity")
+                sock.settimeout(300)
+                serve(sock, factory(args.engine))
+        except (ConnectionError, TimeoutError, ssl.SSLError) as exc:
+            print("Session interrupted:", type(exc).__name__, file=sys.stderr)
+        except (ValueError, KeyError, TypeError) as exc:
+            # A rejected identity, manifest or frame must not kill the listener.
+            print("Session rejected:", type(exc).__name__, file=sys.stderr)
+
+
+def serve_remote(args):
+    check(all([args.ca, args.cert, args.key, args.client_name]), "mTLS settings required")
+    check(args.sessions >= 1, "Expected positive session count")
+    ctx = server_context(args)
+    with socket.create_server((args.listen, args.port)) as listener:
+        print("Worker listening", listener.getsockname()[1], flush=True)
+        for _ in range(args.sessions):
+            peer, _ = listener.accept()
+            if args.engine != "isaac" or args.sessions == 1:
+                serve_peer(peer, args, ctx)
+                continue
+
+            # Kit shutdown can exit its host interpreter. Keep the listening
+            # socket in the parent and run each Isaac world in a fresh process.
+            from multiprocessing import get_context
+            child = get_context("spawn").Process(target=serve_peer, args=(peer, args))
+            with peer:
+                child.start()
+            try:
+                child.join()
+                if child.exitcode:
+                    print("Isaac session exited:", child.exitcode, file=sys.stderr)
+            finally:
+                if child.is_alive():
+                    child.terminate()
+                    child.join(10)
+                    if child.is_alive():
+                        child.kill()
+                        child.join()
+                child.close()
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--engine", choices=VERSIONS, required=True)
@@ -54,24 +112,7 @@ def main():
             except ConnectionError as exc:
                 print("Local controller disconnected:",type(exc).__name__,file=sys.stderr)
     else:
-        check(all([args.ca, args.cert, args.key, args.client_name]), "mTLS settings required")
-        ctx = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH, cafile=args.ca)
-        ctx.verify_mode = ssl.CERT_REQUIRED
-        ctx.load_cert_chain(args.cert, args.key)
-        with socket.create_server((args.listen, args.port)) as listener:
-            check(args.sessions>=1,"Expected positive session count")
-            print("Worker listening",listener.getsockname()[1],flush=True)
-            for _ in range(args.sessions):
-                peer, _ = listener.accept()
-                with peer:
-                    peer.settimeout(300)
-                    peer.setsockopt(socket.IPPROTO_TCP,socket.TCP_NODELAY,1)
-                    try:
-                        with ctx.wrap_socket(peer, server_side=True) as sock:
-                            check(("DNS", args.client_name) in sock.getpeercert()["subjectAltName"], "Client identity")
-                            serve(sock, factory(args.engine))
-                    except (ConnectionError,TimeoutError,ssl.SSLError) as exc:
-                        print("Session interrupted:",type(exc).__name__,file=sys.stderr)
+        serve_remote(args)
 
 
 if __name__ == "__main__":

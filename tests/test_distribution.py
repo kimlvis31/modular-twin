@@ -72,8 +72,16 @@ class Distribution(unittest.TestCase):
         self.assertEqual(sets["full"], sets["controller"] | sets["worker"])
         self.assertFalse(any(n.startswith(("src/worker/", "src/physics_worker.py")) for n in sets["controller"]))
         self.assertFalse(any(n.startswith(("src/controller/", "src/core/", "src/radio/",
-                                           "src/viewer/", "src/network/", "modules/", "setup/"))
+                                           "src/viewer/", "src/network/", "modules/"))
                              for n in sets["worker"]))
+        helpers = {"setup/setup_certs." + ext for ext in ("py", "sh", "bat")}
+        self.assertEqual({p for p in sets["worker"] if p.startswith("setup/")}, helpers)
+        for role in sets:
+            self.assertTrue(helpers <= sets[role])
+            self.assertFalse(any(p.endswith((".csr", ".srl", ".crl", ".p12", ".pfx"))
+                                 or p.startswith(("certs/", ".mt-ca/")) for p in sets[role]))
+            help_text = run(sys.executable, "-I", "-B", "setup/setup_certs.py", "--help", cwd=folder / role)
+            self.assertIn("register", help_text)
         self.assertIn("src/radio/matlab/mt_dwm.m", sets["controller"])
         self.assertIn("src/viewer/studio.html", sets["full"])
         python = ".venv/Scripts/python.exe" if os.name == "nt" else ".venv/bin/python"

@@ -25,7 +25,7 @@ The gzip JSON file (`mt.replay.v1`) contains evaluation truth. Keep it local.
   each sampled window (10 images per simulated second by default). For unattended
   capture use `--warehouse --physics isaac --camera --record a03.mtr`.
   Rendering adds GPU, transfer and memory costs. Images stay out of the JSONL.
-- Switch **2D 지도** and **Isaac Sim** without changing time, speed, pair or
+- Switch **2D map** and **Isaac Sim** without changing time, speed, pair or
   policy. The camera always follows forklift 1. Full-plan mode uses the map.
 - Use `--warehouse --desktop` for a map-only preview. The optional HTML
   dashboard also supports `--camera` with Isaac.

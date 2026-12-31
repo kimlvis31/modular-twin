@@ -23,6 +23,7 @@ from test_stability import Stability
 from test_dwm import Dwm
 from test_hardening import Hardening
 from test_distribution import Distribution
+from test_certificates import Certificates
 
 
 def example():

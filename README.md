@@ -25,6 +25,12 @@ fi
 python --version
 ```
 
+## Remote certificates
+
+Use `setup\setup_certs.bat` on Windows or `sh setup/setup_certs.sh` on Linux.
+Start with `--help`. Follow [worker enrollment](docs/deployment.md#certificate-setup)
+before running a remote simulation. Local child processes do not need certificates.
+
 ## Deployment
 
 [Full, Controller and Worker packages](docs/deployment.md) share one source tree.

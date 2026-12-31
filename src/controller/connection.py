@@ -24,7 +24,8 @@ def connection(engine, remote=None):
                 yield sock
         return
 
-    check((Path(__file__).resolve().parents[1] / "physics_worker.py").is_file(),
+    worker = Path(__file__).resolve().parents[1] / "physics_worker.py"
+    check(worker.is_file(),
           "Controller package requires --remote HOST for physics or rendering")
     python = sys.executable
     if engine == "isaac":
@@ -34,9 +35,11 @@ def connection(engine, remote=None):
     token = secrets.token_bytes(32)
     with socket.create_server(("127.0.0.1", 0)) as listener:
         listener.settimeout(30)
-        args = [python, "-B", "physics_worker.py", "--engine", engine,
+        args = [python, "-B", str(worker), "--engine", engine,
                 "--connect", str(listener.getsockname()[1])]
-        proc = subprocess.Popen(args, stdin=subprocess.PIPE, cwd=Path(__file__).resolve().parents[1],
+        # Keep driver-generated files in the selected scratch directory during tests.
+        workdir = os.environ.get("MT_TEST_DIR") or worker.parent
+        proc = subprocess.Popen(args, stdin=subprocess.PIPE, cwd=workdir,
                                 stdout=subprocess.DEVNULL, env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
         try:
             proc.stdin.write(token)

@@ -23,4 +23,7 @@ jobs:
         env:
           MT_TEST_DIR: ${{ runner.temp }}
           MT_OPENSSL: openssl
-        run: python -B -m unittest discover -s tests -p test_distribution.py -v
+        run: |
+          python -B -m unittest discover -s tests -p test_distribution.py -v
+          python -B -m venv --without-pip .venv
+          .venv/bin/python -B -m unittest discover -s tests -p test_certificates.py -v

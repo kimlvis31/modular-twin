@@ -2,6 +2,9 @@
   "include": [
     "src/physics_worker.py",
     "src/worker/*.py",
+    "setup/setup_certs.py",
+    "setup/setup_certs.bat",
+    "setup/setup_certs.sh",
     "run-worker.sh",
     "run-worker.bat"
   ]

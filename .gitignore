@@ -24,6 +24,13 @@ htmlcov/
 *.local.yaml
 *.pem
 *.key
+*.csr
+*.p12
+*.pfx
+*.srl
+*.crl
+.mt-ca/
+certs/
 
 # Local datasets, simulations and reports
 /data/raw/

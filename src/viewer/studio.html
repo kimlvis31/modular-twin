@@ -1,8 +1,8 @@
-<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Modular Twin · A03 실험 재생</title>
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Modular Twin · A03 Experiment replay</title>
 <style>
 *{box-sizing:border-box} :root{--ink:#102c38;--muted:#536f7a;--green:#007961;--line:#d9e2e6}
-body{margin:0;background:#f1f5f6;font:14px/1.5 "Malgun Gothic",sans-serif;color:var(--ink)}
+body{margin:0;background:#f1f5f6;font:14px/1.5 system-ui,sans-serif;color:var(--ink)}
 header{background:#102e3c;color:white;padding:15px 4vw;display:flex;gap:22px;align-items:center}
 header b{letter-spacing:1.6px;font-size:17px}header small{margin-left:auto;color:#8fead4}
 main{max-width:1440px;margin:auto;padding:20px 3vw}h1,h2,p{margin:0}h1{font-size:24px}h2{font-size:16px}
@@ -31,36 +31,36 @@ textarea{width:100%;height:45vh;background:#f1f5f6;border:1px solid var(--line);
 .tag{font-weight:700;color:var(--green)}#jobs{max-height:240px;overflow:auto}
 @media(max-width:870px){.grid{grid-template-columns:1fr}main{padding:12px}header small{display:none}h1{font-size:20px}.panel{padding:12px}}
 </style>
-<header><b>MODULAR TWIN</b><span>실험 재생</span><small id="mode"></small></header>
+<header><b>MODULAR TWIN</b><span>Experiment replay</span><small id="mode"></small></header>
 <main>
-<div class="row spread"><div><h1>A03 · 식품 환적장</h1><p id="subtitle"></p></div>
-<div class="row"><select id="choose" aria-label="비교 조건"></select><button id="open">시나리오 편집</button></div></div>
+<div class="row spread"><div><h1>A03 · Food cross-dock</h1><p id="subtitle"></p></div>
+<div class="row"><select id="choose" aria-label="Comparison mode"></select><button id="open">Edit scenario</button></div></div>
 <section class="grid"><div class="panel">
-<div class="row spread"><h2>물류 동선</h2><div class="row">
-<div class="row" role="group" aria-label="재생 화면" id="views" hidden>
-<button id="flat" aria-pressed="true">2D 지도</button>
+<div class="row spread"><h2>Routes</h2><div class="row">
+<div class="row" role="group" aria-label="Replay view" id="views" hidden>
+<button id="flat" aria-pressed="true">2D map</button>
 <button id="render" aria-pressed="false">Isaac Sim</button>
 </div>
-<button id="scope">차량 확대</button><button id="whole">운반 계획 전체</button></div></div>
-<canvas id="map" aria-label="창고 평면과 이동체 위치"></canvas>
-<img id="camera" hidden alt="Isaac Sim에서 촬영한 지게차 1 추적 영상">
-<div class="row"><button id="play" class="primary">▶ 재생</button><input id="slider" type="range" min="0" value="0" aria-label="재생 시각"><span id="time"></span><select id="speed" aria-label="재생 속도"><option>1×</option><option>0.25×</option><option>4×</option><option>30×</option></select></div>
+<button id="scope">Zoom to truck</button><button id="whole">Full plan</button></div></div>
+<canvas id="map" aria-label="Warehouse floor plan and moving objects"></canvas>
+<img id="camera" hidden alt="Isaac Sim footage tracking forklift 1">
+<div class="row"><button id="play" class="primary">▶ Play</button><input id="slider" type="range" min="0" value="0" aria-label="Replay time"><span id="time"></span><select id="speed" aria-label="Playback speed"><option>1×</option><option>0.25×</option><option>4×</option><option>30×</option></select></div>
 <p style="margin-top:10px" id="caption"></p></div>
-<div class="panel"><div class="row spread"><h2>관측과 판단</h2><span id="risk"></span></div>
-<select id="pair" aria-label="장치 쌍" style="width:100%;margin-top:12px"></select>
-<div class="metrics"><div><small>최근 수신 거리</small><strong id="reading"></strong></div><div><small>본체 중심 간 거리</small><strong id="truth"></strong></div>
-<div><small>전달 / 송신 시도</small><strong id="ratio"></strong></div><div><small>모든 태그 소비량</small><strong id="energy"></strong></div></div>
-<h2>수신 거리 이력</h2><canvas id="history"></canvas><p id="desc"></p>
-<div style="overflow:auto;margin:12px 0"><table><thead><tr><th>조건</th><th>송신</th><th>충돌</th><th>재시도</th><th>전달</th></tr></thead><tbody id="rows"></tbody></table></div>
-<p>누적 통계는 전체 실험 구간 기준입니다. 에너지는 가정한 전류로 계산한 값입니다. 근접 판단은 비교용입니다.</p></div></section>
-<section class="panel"><div class="row spread"><h2>운반 계획 · 원본 요청과 합성 시각</h2><span class="tag" id="status"></span></div>
-<div id="jobs"><table><thead><tr><th>화물</th><th>작업</th><th>도크</th><th>차량</th><th>요청 (s)</th><th>인수 (s)</th><th>인계 (s)</th><th>상태</th></tr></thead><tbody id="orders"></tbody></table></div></section>
+<div class="panel"><div class="row spread"><h2>Observations and decisions</h2><span id="risk"></span></div>
+<select id="pair" aria-label="Device pair" style="width:100%;margin-top:12px"></select>
+<div class="metrics"><div><small>Latest range</small><strong id="reading"></strong></div><div><small>Center distance</small><strong id="truth"></strong></div>
+<div><small>Delivered / attempts</small><strong id="ratio"></strong></div><div><small>Total tag energy</small><strong id="energy"></strong></div></div>
+<h2>Range history</h2><canvas id="history"></canvas><p id="desc"></p>
+<div style="overflow:auto;margin:12px 0"><table><thead><tr><th>Mode</th><th>Sent</th><th>Collisions</th><th>Retries</th><th>Delivered</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p>Totals cover the entire run. Energy uses assumed currents. Proximity estimates are for comparison only.</p></div></section>
+<section class="panel"><div class="row spread"><h2>Transport plan · Original requests and simulated times</h2><span class="tag" id="status"></span></div>
+<div id="jobs"><table><thead><tr><th>Cargo</th><th>Job</th><th>Dock</th><th>Truck</th><th>Request (s)</th><th>Pickup (s)</th><th>Drop-off (s)</th><th>Status</th></tr></thead><tbody id="orders"></tbody></table></div></section>
 <p id="run" style="margin:12px 0;overflow-wrap:anywhere"></p></main>
-<dialog id="editor"><form method="dialog"><div class="row spread"><h2>다음 실험 설정</h2><button>닫기</button></div></form>
-<p style="margin:12px 0">등록된 모듈을 역할별로 선택하고 조건을 편집하세요. 저장한 JSON은 다음 실행의 --warehouse 인수로 사용합니다. 현재 기록은 바뀌지 않습니다.</p>
+<dialog id="editor"><form method="dialog"><div class="row spread"><h2>Next run settings</h2><button>Close</button></div></form>
+<p style="margin:12px 0">Select modules by role and edit the settings. Pass the saved JSON to --warehouse on the next run. The current recording stays unchanged.</p>
 <div id="roles" class="row" style="margin-bottom:12px"></div>
-<textarea id="json" spellcheck="false" aria-label="시나리오 JSON"></textarea>
-<div class="row spread"><span id="message" role="status"></span><button class="primary" id="save">JSON 저장</button></div></dialog>
+<textarea id="json" spellcheck="false" aria-label="Scenario JSON"></textarea>
+<div class="row spread"><span id="message" role="status"></span><button class="primary" id="save">Save JSON</button></div></dialog>
 <script id="data" type="application/json">__DATA__</script>
 <script>
 "use strict";
@@ -68,23 +68,23 @@ const $=id=>document.getElementById(id), D=JSON.parse($('data').textContent), S=
  C=D.config, F=D.frames, Q=D.summary, labels=Object.keys(Q.runs), names=Object.keys(S.tracks);
 let label=labels.at(-1), idx=0, zoom=false, full=false, play=false, moment=0;
 const option=(el,value,title)=>el.add(new Option(title,value));
-const name=s=>s.replace("forklift","지게차 ").replace("worker","작업자 ");
-const mode=s=>s.replace("fixed","고정").replace("adaptive","적응");
+const name=s=>s.replace("forklift","Forklift ").replace("worker","Worker ");
+const mode=s=>s.replace("fixed","Fixed").replace("adaptive","Adaptive");
 function row(parent,values){let tr=parent.insertRow();for(let v of values)tr.insertCell().textContent=v;return tr}
 function canvas(id){
  let c=$(id),w=c.clientWidth,h=c.clientHeight,d=devicePixelRatio||1;c.width=w*d;c.height=h*d;
  let g=c.getContext("2d");g.scale(d,d);return [g,w,h]
 }
-$('subtitle').textContent="도크 40개  ·  보관 칸 2,142개  ·  지게차 "+C.fleet+"대  ·  작업자 "+C.people+"명";
+$('subtitle').textContent="40 docks  ·  2,142 slots  ·  Forklifts: "+C.fleet+"  ·  Workers: "+C.people;
 $('mode').textContent=D.mode.toUpperCase();
-$('run').textContent="RUN  "+Q.run_id+"   ·   "+Q.steps+" 구간   ·   "+Q.windows_per_s.toFixed(1)+" 구간/s";
+$('run').textContent="RUN  "+Q.run_id+"   ·   "+Q.steps+" windows   ·   "+Q.windows_per_s.toFixed(1)+" windows/s";
 for(let id of labels){
- option($('choose'),id,"시드 "+mode(id).replace("/"," · "));
+ option($('choose'),id,"Seed "+mode(id).replace("/"," · "));
  let r=Q.runs[id];row($('rows'),[mode(id),r.attempts,r.collision,r.retries,r.delivered]);
 }
 $('choose').value=label;
 for(let [i,d] of F[0].results[label].decisions.entries())option($("pair"),i,d.pair.map(name).join(" ↔ "));
-const jobs=S.events.map(e=>row($("orders"),[e.cargo,e.leg=="in"?"입고":"출고",e.dock,name(e.truck),e.requested_s,e.picked_s,e.dropped_s,""]));
+const jobs=S.events.map(e=>row($("orders"),[e.cargo,e.leg=="in"?"Inbound":"Outbound",e.dock,name(e.truck),e.requested_s,e.picked_s,e.dropped_s,""]));
 function planned(track,t){
  let j=track.findIndex(a=>a[0]>t);if(j<0)return track.at(-1).slice(1);if(j==0)return track[0].slice(1);
  let a=track[j-1],b=track[j];return [1,2].map(i=>a[i]+(b[i]-a[i])*(t-a[0])/(b[0]-a[0]))
@@ -133,7 +133,7 @@ function draw(){
   a=points[pair.pair[0]],b=points[pair.pair[1]];
  const video=rendered&&!full&&!failed&&!!f.jpeg;
  $("render").disabled=full||failed||!f.jpeg;
- $("render").title=full?"실험 기록에서만 볼 수 있습니다":failed?"영상을 불러올 수 없습니다":"지게차 1 추적";
+ $("render").title=full?"Available in recorded runs only":failed?"Unable to load video":"Track forklift 1";
  $("render").setAttribute("aria-pressed",String(video));
  $("flat").setAttribute("aria-pressed",String(!video));
  $("scope").hidden=$("map").hidden=video;
@@ -144,7 +144,7 @@ function draw(){
  }
  let cargo={};
  for(let [i,e] of S.events.entries()){
-  let status=t<e.requested_s?"요청 전":t<e.start_s?"대기":t<e.picked_s?"접근":t<e.dropped_s?"운반":"인계 완료";
+  let status=t<e.requested_s?"Scheduled":t<e.start_s?"Waiting":t<e.picked_s?"Approaching":t<e.dropped_s?"In transit":"Delivered";
   jobs[i].lastChild.textContent=status;
   if(t>=e.dropped_s)cargo[e.cargo]=e.leg=="in"?e.to_m:null;
   else if(t>=e.picked_s)cargo[e.cargo]=points[e.truck];
@@ -152,11 +152,11 @@ function draw(){
  }
  if(!video)drawMap(points,a,b,cargo,pair);
  $('time').textContent=t.toFixed(2)+" s";$("slider").value=full?t:idx;
- $("caption").textContent=full?"운반 계획 · 요청 시각을 유지한 경로 보간 · 측정 데이터 없음":
-  video?"Isaac Sim · 지게차 1 추적 카메라":failed?"영상을 불러올 수 없어 2D 지도로 표시합니다":"기록 재생 · 주황 지게차 / 하늘색 작업자 / 보라색 화물 · 점선은 계획 경로";
- $('status').textContent=S.events.filter(e=>t>=e.dropped_s).length+" / "+S.events.length+"건 인계";
+ $("caption").textContent=full?"Plan · Interpolated routes at the original request times without measurements":
+  video?"Isaac Sim · Forklift 1 tracking camera":failed?"Video unavailable. Showing the 2D map.":"Replay · Orange: forklifts / Blue: workers / Purple: cargo / Dashed: planned routes";
+ $('status').textContent=S.events.filter(e=>t>=e.dropped_s).length+" / "+S.events.length+" delivered";
  let r=Q.runs[label];
- $('risk').textContent=full?"계획":({high:"근접",low:"일반",medium:"주의",unknown:"미관측"}[pair.risk]);
+ $('risk').textContent=full?"Planned":({high:"High risk",low:"Normal",medium:"Caution",unknown:"Unknown"}[pair.risk]);
  $('risk').className=full?"":pair.risk;
  $('truth').textContent=Math.hypot(a[0]-b[0],a[1]-b[1],.15).toFixed(2)+" m";
  $('reading').textContent=full||pair.range_m==null?"—":pair.range_m.toFixed(2)+" m";
@@ -166,19 +166,19 @@ function draw(){
  ctx.fillStyle="#e4eeee";ctx.fillRect(0,H-2,W,1);ctx.strokeStyle="#008974";ctx.lineWidth=2;ctx.beginPath();
  for(let [i,v] of values.entries())if(v!=null)ctx.lineTo(i*W/values.length,H-4-v*(H-12)/mx);
  ctx.stroke();if(!full){ctx.fillStyle="#ad5725";ctx.fillRect(idx*W/F.length,0,2,H)}
- $('desc').textContent="실험 "+C.start_s+"–"+(C.start_s+C.seconds)+" s  ·  세로축 0–"+mx.toFixed(2)+" m";
+ $('desc').textContent="Run "+C.start_s+"–"+(C.start_s+C.seconds)+" s  ·  Y-axis 0–"+mx.toFixed(2)+" m";
 }
-function pause(){play=false;$("play").textContent="▶ 재생"}
+function pause(){play=false;$("play").textContent="▶ Play"}
 function reset(){pause();idx=moment=0;$("slider").max=full?S.duration_s:F.length-1;draw()}
-$("scope").onclick=()=>{zoom=!zoom;$("scope").textContent=zoom?"전체 지도":"차량 확대";draw()};
-$("whole").onclick=()=>{full=!full;$("whole").textContent=full?"실험 기록":"운반 계획 전체";reset()};
+$("scope").onclick=()=>{zoom=!zoom;$("scope").textContent=zoom?"Full map":"Zoom to truck";draw()};
+$("whole").onclick=()=>{full=!full;$("whole").textContent=full?"Recorded run":"Full plan";reset()};
 $("slider").oninput=e=>{pause();if(full)moment=+e.target.value;else idx=+e.target.value;draw()};
 $("choose").onchange=e=>{label=e.target.value;draw()};$("pair").onchange=draw;
 let last=0;
 $("play").onclick=()=>{
  if(play)return pause();
  if((full?moment:idx)>=+$("slider").max)reset();
- play=true;$("play").textContent="Ⅱ 정지";last=performance.now();requestAnimationFrame(animate)
+ play=true;$("play").textContent="Ⅱ Pause";last=performance.now();requestAnimationFrame(animate)
 };
 function animate(ts){
  if(!play)return;
@@ -191,14 +191,14 @@ function animate(ts){
 $("open").onclick=()=>{pause();$("json").value=JSON.stringify(C,null,2);$("message").textContent="";$("roles").replaceChildren();
  for(let [role,ids] of Object.entries(D.options)){
   let s=document.createElement("select");s.setAttribute("aria-label",role);for(let id of ids)option(s,id,role+" · "+id);s.value=C.modules[role];
-  s.onchange=()=>{try{let c=JSON.parse($("json").value);c.modules[role]=s.value;$("json").value=JSON.stringify(c,null,2)}catch{$("message").textContent="JSON 형식을 확인하세요."}};
+  s.onchange=()=>{try{let c=JSON.parse($("json").value);c.modules[role]=s.value;$("json").value=JSON.stringify(c,null,2)}catch{$("message").textContent="Check the JSON syntax."}};
   $("roles").appendChild(s)
  }
  $("editor").showModal()
 };
 $("save").onclick=()=>{try{
  let c=JSON.parse($("json").value);
- if(c.format!==C.format||Object.keys(D.options).some(k=>!D.options[k].includes(c.modules[k])))throw Error("모듈 연결을 확인하세요.");
+ if(c.format!==C.format||Object.keys(D.options).some(k=>!D.options[k].includes(c.modules[k])))throw Error("Check the module assignments.");
  let a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(c,null,2)],{type:"application/json"}));a.download="a03-edited.json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 }catch(e){$("message").textContent=e.message}};
 window.addEventListener("resize",draw);reset();

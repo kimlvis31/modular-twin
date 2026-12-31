@@ -20,6 +20,8 @@ The controller does not import the worker implementation.
 
 ## Entry points
 
+- `setup/setup_certs.bat` and `setup/setup_certs.sh` run the same certificate manager.
+
 - `src/main.py` is the controller CLI used by `run.bat` and `run.sh`.
 - `src/physics_worker.py` keeps the standalone worker invocation stable.
 - `modules/<id>/` still holds the manifest, adapter and implementation.

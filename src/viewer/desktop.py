@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
 from environments.warehouse.routes import Timeline
 
 STYLE = """
-QWidget {color:#173744;background:#f1f5f6;font:14px "Malgun Gothic";}
+QWidget {color:#173744;background:#f1f5f6;font:14px "Segoe UI";}
 QLabel {background:transparent;}
 QLabel#brand {background:#102e3c;color:white;padding:13px 24px;font:bold 17px "Segoe UI";}
 QLabel#title {font-size:21px;font-weight:bold;}
@@ -88,7 +88,7 @@ def table(layout, columns, values):
 
 
 def actor(name):
-    return name.replace("forklift","지게차 ").replace("worker","작업자 ")
+    return name.replace("forklift","Forklift ").replace("worker","Worker ")
 
 
 class Viewport(QWidget):
@@ -213,7 +213,7 @@ class History(QWidget):
 class Viewer(QWidget):
     def __init__(self,data):
         super().__init__()
-        self.setWindowTitle("Modular Twin  ·  A03 실험 재생")
+        self.setWindowTitle("Modular Twin  ·  A03 Experiment replay")
         self.setStyleSheet(STYLE)
         area = self.screen().availableGeometry()
         self.resize(min(1280,area.width()-32),min(840,area.height()-56))
@@ -237,36 +237,36 @@ class Viewer(QWidget):
         body.setSpacing(12)
         self.condition = QComboBox()
         for key in self.runs:
-            self.condition.addItem("시드 "+key.replace("/","   ·   "),key)
+            self.condition.addItem("Seed "+key.replace("/","   ·   "),key)
         self.condition.setCurrentIndex(len(self.runs)-1)
-        edit = QPushButton("시나리오 편집")
+        edit = QPushButton("Edit scenario")
         edit.clicked.connect(self.edit)
         c = data["config"]
-        row(body,label("A03  ·  식품 환적장","title"),
-            label(f"   지게차 {c['fleet']}대   /   작업자 {c['people']}명","muted"),None,self.condition,edit)
+        row(body,label("A03  ·  Food cross-dock","title"),
+            label(f"   Forklifts: {c['fleet']}   /   Workers: {c['people']}","muted"),None,self.condition,edit)
 
         center = QHBoxLayout()
         body.addLayout(center,3)
         center.setSpacing(14)
         left = card(center,5)
-        self.flat = QPushButton("2D 지도")
+        self.flat = QPushButton("2D map")
         self.render = QPushButton("Isaac Sim")
-        self.zoom = QPushButton("차량 확대")
-        self.whole = QPushButton("운반 계획 전체")
+        self.zoom = QPushButton("Zoom to truck")
+        self.whole = QPushButton("Full plan")
         for btn in (self.flat,self.render,self.zoom,self.whole):
             btn.setCheckable(True)
         self.flat.setChecked(True)
         self.video = False
         self.has_camera = any(f.get("jpeg") for f in self.frames)
-        self.render.setToolTip("지게차 1 추적 카메라" if self.has_camera else "카메라가 없는 기록입니다")
+        self.render.setToolTip("Forklift 1 tracking camera" if self.has_camera else "This run has no camera footage")
         self.flat.clicked.connect(lambda: self.select_view(False))
         self.render.clicked.connect(lambda: self.select_view(True))
         self.zoom.clicked.connect(self.refresh)
         self.whole.clicked.connect(self.scope)
-        row(left,label("물류 동선","head"),None,self.flat,self.render,self.zoom,self.whole)
+        row(left,label("Routes","head"),None,self.flat,self.render,self.zoom,self.whole)
         self.viewport = Viewport(data)
         left.addWidget(self.viewport,1)
-        self.play = QPushButton("▶  재생")
+        self.play = QPushButton("▶  Play")
         self.play.setObjectName("primary")
         self.play.clicked.connect(self.toggle)
         self.slider = QSlider(Qt.Horizontal)
@@ -282,7 +282,7 @@ class Viewer(QWidget):
         right = card(center,2)
         self.risk = label("","head")
         self.freshness = label("","muted")
-        row(right,label("관측과 판단","head"),None,self.risk)
+        row(right,label("Observations and decisions","head"),None,self.risk)
         self.pair = QComboBox()
         for d in self.frames[0]["results"][self.condition.currentData()]["decisions"]:
             self.pair.addItem("   ↔   ".join(map(actor,d["pair"])))
@@ -291,29 +291,31 @@ class Viewer(QWidget):
         grid = QGridLayout()
         right.addLayout(grid)
         self.metrics = []
-        for i,title in enumerate(["최근 수신 거리","본체 중심 간 거리","전달 / 송신 시도","태그 총소비량"]):
+        for i,title in enumerate(["Latest range","Center distance","Delivered / attempts","Total tag energy"]):
             grid.addWidget(label(title,"muted"),2*(i//2),i%2)
             cell = label("","value")
             self.metrics.append(cell)
             grid.addWidget(cell,2*(i//2)+1,i%2)
         self.scale = label("","muted")
-        row(right,label("수신 거리 이력","head"),None,self.scale)
+        row(right,label("Range history","head"),None,self.scale)
         self.history = History()
         right.addWidget(self.history)
-        self.stats = table(right,["조건","송신","충돌","재시도","전달"],
-                           [[k.replace("adaptive","적응").replace("fixed","고정"),r["attempts"],r["collision"],r["retries"],r["delivered"]]
+        self.stats = table(right,["Mode","Sent","Collisions","Retries","Delivered"],
+                           [[k.replace("adaptive","Adaptive").replace("fixed","Fixed"),r["attempts"],r["collision"],r["retries"],r["delivered"]]
                             for k,r in self.runs.items()])
-        self.stats.setMinimumWidth(334)
+        self.stats.setMinimumWidth(370)
         self.stats.horizontalHeader().setSectionResizeMode(0,QHeaderView.Fixed)
         self.stats.setColumnWidth(0,95)
+        for column in range(1, 5):
+            self.stats.horizontalHeader().setSectionResizeMode(column, QHeaderView.ResizeToContents)
         self.stats.setMinimumHeight(85)
         self.stats.cellClicked.connect(lambda i,j:self.condition.setCurrentIndex(i))
-        right.addWidget(label("송신·전달·소비량은 실험 전체 누적값입니다.","muted"))
+        right.addWidget(label("Transmission, delivery and energy totals cover the entire run.","muted"))
         bottom = card(body,1)
         self.status = label("","muted")
-        row(bottom,label("운반 계획","head"),self.status,None,label(data["summary"]["run_id"],"muted"))
-        self.orders = table(bottom,["화물","작업","도크","차량","요청 (s)","인수 (s)","인계 (s)","상태"],
-                            [[e["cargo"],"입고" if e["leg"]=="in" else "출고",e["dock"],actor(e["truck"]),
+        row(bottom,label("Transport plan","head"),self.status,None,label(data["summary"]["run_id"],"muted"))
+        self.orders = table(bottom,["Cargo","Job","Dock","Truck","Request (s)","Pickup (s)","Drop-off (s)","Status"],
+                            [[e["cargo"],"Inbound" if e["leg"]=="in" else "Outbound",e["dock"],actor(e["truck"]),
                               e["requested_s"],e["picked_s"],e["dropped_s"],""] for e in self.events])
         self.orders.setMinimumHeight(72)
         self.condition.currentIndexChanged.connect(self.change_series)
@@ -335,7 +337,7 @@ class Viewer(QWidget):
 
     def pause(self):
         self.timer.stop()
-        self.play.setText("▶  재생")
+        self.play.setText("▶  Play")
 
     def toggle(self):
         if self.timer.isActive():
@@ -344,7 +346,7 @@ class Viewer(QWidget):
             self.seek(0)
         self.last = monotonic()
         self.timer.start()
-        self.play.setText("Ⅱ  정지")
+        self.play.setText("Ⅱ  Pause")
 
     def advance(self):
         now = monotonic()
@@ -372,7 +374,7 @@ class Viewer(QWidget):
 
     def scope(self):
         full = self.whole.isChecked()
-        self.whole.setText("실험 기록" if full else "운반 계획 전체")
+        self.whole.setText("Recorded run" if full else "Full plan")
         self.slider.setMaximum(math.ceil(self.data["scene"]["duration_s"]) if full else len(self.frames)-1)
         self.seek(0)
 
@@ -396,16 +398,16 @@ class Viewer(QWidget):
         self.render.setChecked(shown)
         self.flat.setChecked(not shown)
         self.zoom.setEnabled(not shown)
-        self.zoom.setText("전체 지도" if self.zoom.isChecked() else "차량 확대")
+        self.zoom.setText("Full map" if self.zoom.isChecked() else "Zoom to truck")
         self.time.setText(f"{t:.2f} s")
         if full:
-            caption = "전체 운반 계획  ·  경로 보간  /  측정 데이터 없음"
+            caption = "Full plan  ·  Interpolated routes without measurements"
         elif shown:
-            caption = "Isaac Sim   /   지게차 1 추적 카메라"
+            caption = "Isaac Sim   /   Forklift 1 tracking camera"
         elif video:
-            caption = "영상을 읽지 못해 2D 지도로 표시합니다."
+            caption = "Video unavailable. Showing the 2D map."
         else:
-            caption = "주황  지게차     하늘색  작업자     보라  화물     점선  계획 경로"
+            caption = "Orange: forklifts    Blue: workers    Purple: cargo    Dashed: planned routes"
         self.caption.setText(caption)
         r = self.runs[key]
         a,b = (points[k] for k in decision["pair"])
@@ -418,12 +420,12 @@ class Viewer(QWidget):
         if full or "age_ns" not in decision:
             self.freshness.setText("")
         elif age is None:
-            self.freshness.setText("수신 이력 없음")
+            self.freshness.setText("No readings")
         else:
-            stale = "  ·  유효기간 초과" if decision.get("stale") else ""
-            self.freshness.setText(f"측정 후 경과  {age/1e6:.1f} ms{stale}")
+            stale = "  ·  Stale" if decision.get("stale") else ""
+            self.freshness.setText(f"Reading age  {age/1e6:.1f} ms{stale}")
         risk = decision.get("risk")
-        self.risk.setText({None:"계획","high":"근접","medium":"주의","low":"일반"}.get(risk,"미관측"))
+        self.risk.setText({None:"Planned","high":"High risk","medium":"Caution","low":"Normal"}.get(risk,"Unknown"))
         self.risk.setStyleSheet("color:"+("#b83825" if risk=="high" else "#007961"))
         self.history.index = None if full else index
         self.history.update()
@@ -431,16 +433,16 @@ class Viewer(QWidget):
         for i,e in enumerate(self.events):
             stage = bisect_right((e["requested_s"],e["start_s"],e["picked_s"],e["dropped_s"]),t)
             done += stage==4
-            self.orders.item(i,7).setText(("요청 전","대기","접근","운반","인계 완료")[stage])
-        self.status.setText(f"{done} / {len(self.events)}건 인계")
+            self.orders.item(i,7).setText(("Scheduled","Waiting","Approaching","In transit","Delivered")[stage])
+        self.status.setText(f"{done} / {len(self.events)} delivered")
 
     def edit(self):
         self.pause()
         dialog = QDialog(self)
-        dialog.setWindowTitle("다음 실험 설정")
+        dialog.setWindowTitle("Next run settings")
         dialog.resize(680,560)
         layout = QVBoxLayout(dialog)
-        layout.addWidget(label("저장한 JSON은 다음 실행의 --warehouse 인수로 사용합니다.","muted"))
+        layout.addWidget(label("Pass the saved JSON to --warehouse on the next run.","muted"))
         text = QPlainTextEdit(json.dumps(self.data["config"],indent=2,ensure_ascii=False))
         options = self.data["options"]
 
@@ -450,7 +452,7 @@ class Viewer(QWidget):
                 cfg["modules"][role] = value
                 text.setPlainText(json.dumps(cfg,indent=2,ensure_ascii=False))
             except (ValueError,KeyError,TypeError):
-                QMessageBox.warning(dialog,"설정","JSON의 modules 항목을 확인하세요.")
+                QMessageBox.warning(dialog,"Settings","Check the modules field in the JSON file.")
 
         controls = []
         for role,ids in options.items():
@@ -467,16 +469,16 @@ class Viewer(QWidget):
                 cfg = json.loads(text.toPlainText())
                 if cfg["format"]!=self.data["config"]["format"] or any(
                         cfg["modules"][k] not in ids for k,ids in options.items()):
-                    raise ValueError("모듈 연결을 확인하세요.")
-                path,_ = QFileDialog.getSaveFileName(dialog,"시나리오 저장","a03-edited.json","JSON (*.json)")
+                    raise ValueError("Check the module assignments.")
+                path,_ = QFileDialog.getSaveFileName(dialog,"Save scenario","a03-edited.json","JSON (*.json)")
                 if path:
                     with Path(path).open("x",encoding="utf8") as stream:
                         json.dump(cfg,stream,ensure_ascii=False,indent=2,allow_nan=False)
                     dialog.accept()
             except (ValueError,OSError,KeyError,TypeError) as error:
-                QMessageBox.warning(dialog,"저장 실패",str(error))
+                QMessageBox.warning(dialog,"Save failed",str(error))
 
-        button = QPushButton("JSON 저장")
+        button = QPushButton("Save JSON")
         button.clicked.connect(save)
         row(layout,None,button)
         dialog.exec()
