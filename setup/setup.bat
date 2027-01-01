@@ -1,5 +1,11 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
+call :setup
+set "RESULT=%errorlevel%"
+if "%~1"=="" pause
+exit /b %RESULT%
+
+:setup
 for %%D in ("%~dp0..") do set "ROOT=%%~fD"
 set "SETUP_SCRIPT=%~dp0setup.py"
 set "TOOLS=%ROOT%\.tools"

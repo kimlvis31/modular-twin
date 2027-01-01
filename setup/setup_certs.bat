@@ -8,7 +8,12 @@ if defined MODULAR_TWIN_PYTHON (
 )
 set "PYTHON_MANAGER_AUTOMATIC_INSTALL=false"
 py -3.12 -I -B "%~dp0setup_certs.py" %*
-exit /b %errorlevel%
+goto finish
+
 :run
 "%PY%" -I -B "%~dp0setup_certs.py" %*
-exit /b %errorlevel%
+
+:finish
+set "RESULT=%errorlevel%"
+if "%~1"=="" pause
+exit /b %RESULT%

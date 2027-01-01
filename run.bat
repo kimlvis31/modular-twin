@@ -3,8 +3,13 @@ setlocal EnableExtensions DisableDelayedExpansion
 set "PY=%~dp0.venv\Scripts\python.exe"
 if not exist "%PY%" goto missing
 "%PY%" -E -s "%~dp0src\main.py" %*
-exit /b %errorlevel%
+set "RESULT=%errorlevel%"
+goto finish
 
 :missing
 echo Project environment missing. Run setup\setup.bat first. 1>&2
-exit /b 1
+set "RESULT=1"
+
+:finish
+if "%~1"=="" pause
+exit /b %RESULT%
