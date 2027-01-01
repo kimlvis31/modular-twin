@@ -19,6 +19,7 @@ import setup_certs as certs
 sys.path.insert(0, str(ROOT / "src"))
 from common.contracts import FRAME
 from common.protocol import Client
+from viewer.hour_remote import registered_targets
 
 
 @unittest.skipUnless(os.getenv("MT_TEST_DIR") and certs.OPENSSL, "set MT_TEST_DIR and MT_OPENSSL")
@@ -35,9 +36,9 @@ class Certificates(unittest.TestCase):
         self.cli("init")
         self.assertIn(b"ENCRYPTED PRIVATE KEY", (self.ca / "ca.key").read_bytes())
 
-    def cli(self, *args, worker=False):
-        folder = self.worker if worker else self.client
-        argv = ["setup_certs", "--dir", str(folder), "--authority", str(self.ca), *map(str, args)]
+    def cli(self, *args, worker=False, folder=None, authority=None):
+        folder = folder or (self.worker if worker else self.client)
+        argv = ["setup_certs", "--dir", str(folder), "--authority", str(authority or self.ca), *map(str, args)]
         with patch.object(sys, "argv", argv), redirect_stdout(StringIO()) as out:
             certs.main()
         return out.getvalue()
@@ -67,7 +68,7 @@ class Certificates(unittest.TestCase):
                     pass
         self.fail("TLS handshake did not complete")
 
-    def simulate(self):
+    def simulate(self, use_directory=False):
         worker = self.worker
         cmd = [sys.executable, "-B", "-u", ROOT / "src/physics_worker.py", "--engine", "linear",
                "--listen", "127.0.0.1", "--port", "0", "--ca", worker / "ca.pem",
@@ -75,14 +76,18 @@ class Certificates(unittest.TestCase):
                "--client-name", "controller", "--sessions", "2"]
         env = dict(os.environ, MT_CA=str(self.client / "ca.pem"), MT_CERT=str(self.client / "controller.pem"),
                    MT_KEY=str(self.client / "controller.key"))
+        if use_directory:
+            for key in ("MT_CA", "MT_CERT", "MT_KEY"):
+                del env[key]
+            env["MT_CERT_DIR"] = str(self.client)
         with subprocess.Popen(cmd, cwd=self.root, stdout=subprocess.PIPE, text=True) as server:
             try:
                 line = server.stdout.readline()
                 self.assertIn("Worker listening", line)
                 # The first mutually authenticated connection has the wrong
                 # source signature. The next connection must still complete.
-                ctx = ssl.create_default_context(cafile=env["MT_CA"])
-                ctx.load_cert_chain(env["MT_CERT"], env["MT_KEY"])
+                ctx = ssl.create_default_context(cafile=self.client / "ca.pem")
+                ctx.load_cert_chain(self.client / "controller.pem", self.client / "controller.key")
                 with socket.create_connection(("127.0.0.1", int(line.split()[-1])), timeout=10) as raw:
                     with ctx.wrap_socket(raw, server_hostname="127.0.0.1") as sock:
                         payload = dict(engine="linear", engine_version="1", frame=FRAME,
@@ -97,6 +102,105 @@ class Certificates(unittest.TestCase):
             finally:
                 if server.poll() is None:
                     server.terminate()
+
+    def test_controller_menu(self):
+        self.cli("request", "--name", "worker.example", worker=True)
+        self.cli("approve", self.worker / "worker.csr", "--ip", "127.0.0.1")
+        ca = self.ca / "ca.pem"
+        pin = certs.ca_id(ca.read_bytes())
+        self.cli("install", "--ca", ca, "--cert", self.ca / "issued/worker.example.pem",
+                 "--fingerprint", pin, worker=True)
+        protected = {p: p.read_bytes() for d in (self.worker, self.client, self.ca)
+                     for p in d.iterdir() if p.is_file()}
+        pc = self.root / "second PC"
+        no_ca = self.root / "no authority"
+        with patch("builtins.input", side_effect=["invalid", "2", "/back", "2", "", "0"]):
+            out = self.cli(folder=pc, authority=no_ca)
+        self.assertIn("Choose a number", out)
+        self.assertIn("Cancelled", out)
+        request = pc / "controller.csr"
+        self.assertIn(str(request), out)
+        self.assertNotIn(b"PRIVATE KEY", request.read_bytes())
+        self.assertNotEqual((pc / "controller.key").read_bytes(), (self.client / "controller.key").read_bytes())
+        with patch("builtins.input", side_effect=["3", "", f'"{request}"', "", "y", "0"]):
+            signed = self.cli()
+        response, = (self.client / "outgoing").glob("*.pem")
+        self.assertIn(str(response), signed)
+        self.assertIn(pin, signed)
+        self.assertNotIn(b"PRIVATE KEY", response.read_bytes())
+        self.assertEqual(response.read_bytes().count(b"BEGIN CERTIFICATE"), 3)
+        with patch("builtins.input", side_effect=["4", str(response), pin, "", "1", "0"]):
+            out = self.cli(folder=pc, authority=no_ca)
+        self.assertIn("Installed Controller", out)
+        self.assertIn("VALID", out)
+        self.assertFalse(no_ca.exists())
+        self.assertEqual([n for n, _ in registered_targets(no_ca, pc)], ["Local", "worker.example"])
+        self.assertEqual([n for n, _ in registered_targets(self.ca, pc)], ["Local", "worker.example"])
+        self.handshake("worker.example")
+        with patch.object(self, "client", pc):
+            self.handshake("worker.example")
+            self.simulate(use_directory=True)
+        for p, original in protected.items():
+            self.assertEqual(p.read_bytes(), original)
+
+    def test_existing_menu_actions(self):
+        admin = self.root / "another admin"
+        authority = self.root / "another authority"
+        with patch("builtins.input", side_effect=["5", "y", "", "", "6", "y", "0"]):
+            out = self.cli(folder=admin, authority=authority)
+        self.assertIn("Renewed controller", out)
+        with patch("builtins.input", side_effect=["8", "worker.example", "0"]):
+            self.cli(worker=True)
+        request = self.worker / "worker.csr"
+        with patch("builtins.input", side_effect=["9", "does-not-exist", str(request), "127.0.0.1", "y", "0"]):
+            self.assertIn("Signed certificate", self.cli())
+        ca = self.ca / "ca.pem"
+        signed = self.ca / "issued/worker.example.pem"
+        with patch("builtins.input", side_effect=["10", str(ca), str(signed), certs.ca_id(ca.read_bytes()), "0"]):
+            self.assertIn("Installed worker", self.cli(worker=True))
+        self.handshake("127.0.0.1")
+        with patch("builtins.input", side_effect=["7", "lab", "", "127.0.0.1", "0"]), \
+                patch.object(certs, "ssh", side_effect=ValueError("offline")) as ssh:
+            self.assertIn("offline", self.cli())
+            self.assertEqual(ssh.call_args.kwargs["name"], "lab")
+
+    def test_controller_rejections_and_renewal(self):
+        pc = self.root / "new"
+        other = self.root / "unrelated"
+        for machine in (pc, other):
+            self.cli("controller-request", folder=machine)
+        csr = pc / "controller.csr"
+        with patch("builtins.input", return_value="n"), self.assertRaises(ValueError):
+            self.cli("controller-approve", csr)
+        with self.assertRaises(ValueError):
+            self.cli("controller-approve", csr, "--name", "unexpected")
+        self.assertFalse((self.client / "outgoing").exists())
+        self.cli("controller-approve", csr)
+        response, = (self.client / "outgoing").glob("*.pem")
+        ca = (self.ca / "ca.pem").read_bytes()
+        pin = certs.ca_id(ca)
+        action = ("controller-install", response, "--fingerprint")
+        with self.assertRaises(ValueError):
+            self.cli(*action, "wrong", folder=pc)
+        with self.assertRaises(ssl.SSLError):
+            self.cli(*action, pin, folder=other)
+        self.assertFalse((other / "ca.pem").exists())
+        original = response.read_bytes()
+        for invalid in (original + b"garbage", original + (self.client / "controller.pem").read_bytes()):
+            response.write_bytes(invalid)
+            with self.assertRaises(ValueError):
+                self.cli(*action, pin, folder=pc)
+        self.assertFalse((pc / "ca.pem").exists())
+        response.write_bytes(original)
+        self.cli(*action, pin, folder=pc)
+        key = (pc / "controller.key").read_bytes()
+        old = (pc / "controller.pem").read_bytes()
+        self.cli("controller-request", folder=pc)
+        self.cli("controller-approve", csr)
+        self.cli(*action, pin, folder=pc)
+        self.assertEqual(key, (pc / "controller.key").read_bytes())
+        self.assertNotEqual(old, (pc / "controller.pem").read_bytes())
+        self.assertEqual(len(list((self.ca / "controllers").glob("*.pem"))), 1)
 
     def test_manual(self):
         self.cli("request", "--name", "worker.example", worker=True)

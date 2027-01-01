@@ -16,8 +16,10 @@ from common.protocol import check, read_exact
 def connection(engine, remote=None):
     if remote:
         host, port = remote
-        ctx = ssl.create_default_context(cafile=os.environ["MT_CA"])
-        ctx.load_cert_chain(os.environ["MT_CERT"], os.environ["MT_KEY"])
+        certs = Path(os.getenv("MT_CERT_DIR", Path(__file__).resolve().parents[2] / "certs"))
+        ctx = ssl.create_default_context(cafile=os.getenv("MT_CA", certs / "ca.pem"))
+        ctx.load_cert_chain(os.getenv("MT_CERT", certs / "controller.pem"),
+                            os.getenv("MT_KEY", certs / "controller.key"))
         with socket.create_connection((host, port), timeout=30) as raw:
             raw.setsockopt(socket.IPPROTO_TCP,socket.TCP_NODELAY,1)
             with ctx.wrap_socket(raw, server_hostname=host) as sock:

@@ -28,6 +28,50 @@ Set `MODULAR_TWIN_PYTHON` to choose an interpreter when there is no environment.
 Set `MT_OPENSSL` to an executable if OpenSSL is missing from PATH. Windows
 also checks the default Git for Windows installation.
 
+Double-click `setup\setup_certs.bat` or run either launcher without a command for
+the menu. Press Enter for a displayed default, paste a full path at file prompts,
+use `/back` at text prompts to cancel, or choose **0** to exit. Choose **1** for
+expiry dates. The initial CA setup is **5**, administrator renewal is **6**,
+SSH registration is **7** and manual Worker enrollment uses **8–10**.
+
+### Add another Controller PC
+
+Use the updated certificate tool on both PCs. An existing v0.2.1 Worker can keep
+its CA and server certificate. Each PC generates its own private key. Keep the
+default client name `controller` for Replay and the default Worker configuration.
+If a simulation Worker uses a different `--client-name`, supply that name on both PCs.
+
+1. **New PC, option 2.** Send only `certs/controller.csr` to the administrator.
+   Keep `controller.key` on this PC. Confirm the displayed public key SHA-256
+   with the administrator over a separate trusted channel.
+2. **Administrator PC, option 3.** Open the received request from a separate
+   folder so it cannot overwrite your own request. Select the replay targets,
+   check the name and fingerprint, approve, then enter the CA passphrase.
+   Send only the displayed `certs/outgoing/controller-….pem` file back. It
+   contains the public client, CA and selected Worker certificates.
+   Confirm the CA SHA-256 separately. Keep `.mt-ca` on the administrator PC.
+3. **New PC, option 4.** Select the response and enter the CA SHA-256. Choose
+   **1** to check expiry. For remote Replay, configure a verified SSH alias
+   matching each selected target on the new PC and reopen the viewer.
+
+The target list controls discovery only. Access depends on the Worker's CA and
+accepted client name. Repeat **2–4** for renewal on an additional PC. The same
+private key is reused. Neither PC needs to re-register the Worker.
+
+The corresponding commands are shown below. Replace the example paths,
+Worker name and fingerprint with the displayed values.
+
+```powershell
+# New PC
+.\setup\setup_certs.bat controller-request
+# Administrator PC
+.\setup\setup_certs.bat controller-approve .\incoming\controller.csr --worker lab-worker
+# New PC
+.\setup\setup_certs.bat controller-install .\incoming\response.pem --fingerprint CA_SHA256
+```
+
+Repeat `--worker` for multiple registered targets or omit it for simulation only.
+
 ### Create the controller identity once
 
 ```powershell
@@ -47,7 +91,8 @@ the directories. Keep credentials outside shared or synchronized folders.
 For persistent storage across upgrades, set `MT_CA_DIR` and `MT_CERT_DIR`
 before initialization or pass `--authority PATH` and `--dir PATH` before
 the command. Choose separate empty directories. These settings apply to
-the setup tool. Configure the runtime paths separately as shown below.
+the setup tool. Remote simulation and Replay use `MT_CERT_DIR` or the project
+`certs` directory. Explicit `MT_CA`, `MT_CERT` and `MT_KEY` override simulation paths.
 Never send a private key or add it to a release.
 
 ### Enroll a Linux worker over SSH

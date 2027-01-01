@@ -27,9 +27,11 @@ python --version
 
 ## Remote certificates
 
-Use `setup\setup_certs.bat` on Windows or `sh setup/setup_certs.sh` on Linux.
-Start with `--help`. Follow [worker enrollment](docs/deployment.md#certificate-setup)
-before running a remote simulation. Local child processes do not need certificates.
+Double-click `setup\setup_certs.bat` on Windows or run `sh setup/setup_certs.sh`
+on Linux. To [add a PC to an existing Worker](docs/deployment.md#add-another-controller-pc),
+choose **2** on the new PC, **3** on the administrator PC, then **4** on the new PC.
+For a new installation, follow [Worker enrollment](docs/deployment.md#certificate-setup).
+Use `--help` for direct commands. Local child processes do not need certificates.
 
 ## Deployment
 

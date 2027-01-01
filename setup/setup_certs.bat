@@ -15,5 +15,5 @@ goto finish
 
 :finish
 set "RESULT=%errorlevel%"
-if "%~1"=="" pause
+if "%~1"=="" if not "%RESULT%"=="0" pause
 exit /b %RESULT%

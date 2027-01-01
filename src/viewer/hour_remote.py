@@ -48,13 +48,15 @@ class Location:
         return [str(launcher.resolve()), '-B', '-u', str(Path(__file__).with_name('hour_isaac.py')), '--local']
 
 
-def registered_targets(authority=None):
+def registered_targets(authority=None, certs=None):
     authority = authority or Path(os.getenv('MT_CA_DIR', ROOT / '.mt-ca'))
+    certs = certs or Path(os.getenv('MT_CERT_DIR', ROOT / 'certs'))
     # Local selection never scans the network or starts an engine.
     yield 'Local', Location()
-    for cert in sorted((authority / 'issued').glob('*.pem')):
-        name = cert.stem
-        if cert.is_file() and name.lower() != 'local' and re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,252}', name):
+    names = {p.stem for folder in (authority / 'issued', certs / 'workers')
+             for p in folder.glob('*.pem') if p.is_file()}
+    for name in sorted(names):
+        if name.lower() != 'local' and re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,252}', name):
             yield name, Location(True, name)
 
 

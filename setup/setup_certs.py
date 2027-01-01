@@ -115,6 +115,9 @@ def create_request(folder, name, role):
 
 def inspect_request(csr):
     require(len(csr) < 16384, "Request is too large.")
+    require(re.fullmatch(rb"\s*-----BEGIN CERTIFICATE REQUEST-----[A-Za-z0-9+/=\s]+"
+                         rb"-----END CERTIFICATE REQUEST-----\s*", csr),
+            "Select a single certificate request (.csr).")
     openssl("req", "-verify", "-noout", data=csr)
     subject = openssl("req", "-noout", "-subject", "-nameopt", "RFC2253", data=csr).decode().strip()
     require(subject.startswith("subject=CN="), "Expected a single DNS common name.")
@@ -157,7 +160,8 @@ def install(folder, ca, cert, role, name):
     directory(folder)
     trust = folder / "ca.pem"
     if trust.exists():
-        require(not trust.is_symlink() and trust.read_bytes() == ca, "CA changed. Refusing replacement.")
+        require(not trust.is_symlink() and trust.read_bytes().replace(b"\r\n", b"\n") == ca.replace(b"\r\n", b"\n"),
+                "CA changed. Refusing replacement.")
     require(ca.count(b"-----BEGIN") == cert.count(b"-----BEGIN") == 1, "Expected single certificates.")
     key = folder / (role + ".key")
     require(not key.is_symlink(), "Refusing a symlinked private key.")
@@ -206,6 +210,8 @@ def init(folder, authority, name):
 def status(folder, authority):
     paths = [folder / "ca.pem", folder / "controller.pem", folder / "worker.pem"]
     paths += sorted((authority / "issued").glob("*.pem"))
+    paths += sorted((authority / "controllers").glob("*.pem"))
+    paths += sorted((folder / "workers").glob("*.pem"))
     found = False
     for path in paths:
         if path.is_file():
@@ -214,7 +220,67 @@ def status(folder, authority):
             days = int((ssl.cert_time_to_seconds(end) - time.time()) // 86400)
             state = "EXPIRED" if days < 0 else "EXPIRING" if days < 30 else "VALID"
             print(f"{state:9} {days:5} days  {path}  {end}")
-    require(found, "No certificates found.")
+    if (folder / "ca.pem").is_file():
+        print(f"CA SHA-256 {ca_id((folder / 'ca.pem').read_bytes())}")
+    require(found, "No certificates found. Join an existing Worker or initialize a new CA.")
+
+
+def worker_identity(ca, cert):
+    subject = openssl("x509", "-noout", "-subject", "-nameopt", "RFC2253", data=cert).decode().strip()
+    require(subject.startswith("subject=CN="), "Expected a Worker certificate.")
+    name = identity(subject.split("=", 2)[2])
+    openssl("verify", "-trusted", ca, "-purpose", "sslserver", "-verify_hostname", name, data=cert)
+    return name
+
+
+def approve_controller(args, folder, authority):
+    csr = args.request.read_bytes()
+    name, key_id = inspect_request(csr)
+    require(name == identity(args.name), "Unexpected Controller identity. Check the Worker client name.")
+    ca_path = authority / "ca.pem"
+    ca = openssl("x509", "-in", ca_path)
+    workers = []
+    for target in dict.fromkeys(args.worker):
+        target = identity(target)
+        cert = openssl("x509", "-in", authority / "issued" / (target + ".pem"))
+        require(worker_identity(ca_path, cert) == target, "Wrong Worker certificate.")
+        workers.append(cert)
+        print(f"Include replay target {target}")
+    print(f"Controller {name} | {DAYS} days | Public key SHA-256 {key_id}")
+    approve("Does this match the requesting PC and do you approve client access?")
+    _, cert = sign(authority, csr, "controller", [], None, name)
+    # Keep client certificates out of the directory used for Worker discovery.
+    save(directory(authority / "controllers") / (key_id + ".pem"), cert, replace=True)
+    response = directory(directory(folder) / "outgoing") / f"controller-{key_id[:16]}.pem"
+    save(response, b"".join([cert, ca, *workers]), replace=True)
+    print(f"Send only this public file to the new PC:\n{response}")
+    print(f"Confirm CA SHA-256 separately:\n{ca_id(ca)}")
+
+
+def install_controller(args, folder):
+    # The file contains public PEM blocks in order: client, CA, optional Workers.
+    data = args.response.read_bytes().replace(b"\r\n", b"\n").strip() + b"\n"
+    blocks = re.findall(rb"-----BEGIN CERTIFICATE-----\n[A-Za-z0-9+/=\n]+"
+                        rb"-----END CERTIFICATE-----\n", data)
+    require(len(blocks) >= 2 and b"".join(blocks) == data, "Expected a Controller response PEM.")
+    cert, ca, *workers = blocks
+    require(ca_id(ca) == args.fingerprint.lower(), "Wrong CA fingerprint.")
+    name, _ = inspect_request((folder / "controller.csr").read_bytes())
+    targets = {}
+    if workers:
+        with tempfile.TemporaryDirectory(dir=folder) as scratch:
+            chain = Path(scratch) / "ca.pem"
+            chain.write_bytes(ca)
+            for worker in workers:
+                target = worker_identity(chain, worker)
+                require(target not in targets, "Duplicate Worker in response.")
+                targets[target] = worker
+    install(folder, ca, cert, "controller", name)
+    for target, worker in targets.items():
+        save(directory(folder / "workers") / (target + ".pem"), worker, replace=True)
+        print(f"Replay target {target} requires a matching SSH alias on this PC.")
+    print(f"Installed Controller {name} in {folder}")
+
 
 def remote_task(request):
     root = Path.home() / "modular-twin"
@@ -264,13 +330,187 @@ def issue_worker(args, authority):
     print(f"Signed certificate {issued}\nCA certificate {authority / 'ca.pem'}\nCA SHA-256 {ca_id(ca)}")
 
 
+def execute(args, folder, authority):
+    if args.command == "init":
+        init(folder, authority, args.name)
+    elif args.command == "status":
+        status(folder, authority)
+    elif args.command in ("request", "controller-request"):
+        role = "worker" if args.command == "request" else "controller"
+        name = args.name
+        if role == "controller" and (folder / "controller.csr").exists():
+            current, _ = inspect_request((folder / "controller.csr").read_bytes())
+            require(current == identity(name), f"Existing Controller identity is {current}.")
+        csr = create_request(folder, name, role)
+        print(f"Send only this request to the administrator:\n{folder / (role + '.csr')}")
+        print(f"Confirm public key SHA-256 separately:\n{inspect_request(csr)[1]}")
+    elif args.command == "controller-approve":
+        approve_controller(args, folder, authority)
+    elif args.command == "controller-install":
+        install_controller(args, folder)
+    elif args.command == "install":
+        ca = args.ca.read_bytes()
+        require(ca_id(ca) == args.fingerprint.lower(), "Wrong CA fingerprint.")
+        name, _ = inspect_request((folder / "worker.csr").read_bytes())
+        install(folder, ca, args.cert.read_bytes(), "worker", name)
+        print(f"Installed worker {name} in {folder}")
+    elif args.command == "renew":
+        csr = (folder / "controller.csr").read_bytes()
+        name, cert = sign(authority, csr, "controller", [], None)
+        install(folder, (authority / "ca.pem").read_bytes(), cert, "controller", name)
+        print(f"Renewed controller {name}")
+    else:
+        issue_worker(args, authority)
+
+
+MENU = (
+    ("status", "Check certificate expiry and CA fingerprint"),
+    ("controller-request", "New PC     | Create a Controller request"),
+    ("controller-approve", "Admin PC   | Sign a Controller request"),
+    ("controller-install", "New PC     | Install the signed response"),
+    ("init", "Create a new CA and first Controller"),
+    ("renew", "Renew this administrator's Controller"),
+    ("register", "Register or renew a Worker over SSH"),
+    ("request", "Worker     | Create a manual request"),
+    ("approve", "Admin PC   | Sign a Worker request"),
+    ("install", "Worker     | Install a signed certificate"),
+)
+
+
+class Cancelled(Exception):
+    pass
+
+
+def ask(label, default=None):
+    while True:
+        suffix = f" [{default}]" if default else ""
+        value = input(f"{label}{suffix} > ").strip()
+        if value.lower() == "/back":
+            raise Cancelled
+        if value or default is not None:
+            return value or default
+        print("Enter a value or type /back.")
+
+
+def ask_path(label):
+    while True:
+        path = Path(ask(label).strip('"')).expanduser()
+        if path.is_file():
+            return path
+        print("File not found. Paste the full path, including the filename.")
+
+
+def questions(command, folder, authority):
+    args = argparse.Namespace(command=command)
+    if command in ("controller-approve", "approve", "register", "renew"):
+        require((authority / "ca.key").is_file() and (authority / "ca.pem").is_file(),
+                "Use the original administrator PC for this step. Do not copy the CA key.")
+    if command == "init":
+        print("This creates a new CA. To join an existing Worker choose 2 instead.")
+        approve("Create a new CA on this PC?")
+        print("Choose a new CA passphrase with at least 12 characters.")
+    if command in ("init", "controller-request", "controller-approve"):
+        args.name = ask("Client name accepted by the Worker (keep the default for replay)", "controller")
+    if command in ("controller-approve", "approve"):
+        print("Compare the public key fingerprint with the requester before signing.")
+        args.request = ask_path("Request file (.csr)")
+    if command == "controller-approve":
+        names = sorted(p.stem for p in (authority / "issued").glob("*.pem"))
+        args.worker = []
+        if names:
+            print("Available replay targets: " + ", ".join(names))
+            selected = ask("Include targets by name, comma separated, or - for none",
+                           names[0] if len(names) == 1 else "-")
+            if selected != "-":
+                args.worker = [n.strip() for n in selected.split(",")]
+                require(all(n in names for n in args.worker), "Choose names from the displayed list.")
+    if command in ("install", "controller-install"):
+        role = "worker" if command == "install" else "controller"
+        require(all((folder / (role + ext)).is_file() for ext in (".csr", ".key")),
+                f"Create a {role} request on this PC first.")
+        if role == "controller":
+            args.response = ask_path("Signed Controller response (.pem)")
+        else:
+            args.ca = ask_path("CA certificate (.pem)")
+            args.cert = ask_path("Signed Worker certificate (.pem)")
+        args.fingerprint = ask("CA SHA-256 confirmed separately with the administrator")
+        if (folder / (role + ".pem")).exists():
+            approve(f"Replace the installed {role} certificate using the existing key?")
+    if command == "register":
+        args.host = ask("Verified SSH alias or user@host")
+        args.name = ask("Worker DNS name", args.host.split("@")[-1])
+    if command == "request":
+        args.name = ask("Worker DNS name")
+    if command in ("approve", "register"):
+        args.ip = ask("Worker IP addresses separated by spaces (Enter to skip)", "").split()
+        extensions(getattr(args, "name", "worker"), args.ip, "worker")
+    if command == "renew":
+        approve("Renew the local Controller using its existing key?")
+    return args
+
+
+def menu(folder, authority):
+    print(f"Certificate directory: {folder}\nCA directory: {authority}")
+    next_steps = {
+        "controller-request": "Next: on the administrator PC choose 3. Keep controller.key on this PC.",
+        "controller-approve": "Next: on the requesting PC choose 4. Keep the CA key here.",
+        "controller-install": "Ready. Choose 1 to check expiry. Reopen Replay to see the new targets.",
+        "request": "Next: on the administrator PC choose 9.",
+        "approve": "Next: on the Worker choose 10.",
+    }
+    while True:
+        print("\n  Modular Twin  |  Certificates")
+        for number, (_, label) in enumerate(MENU, 1):
+            if number == 2:
+                print("\n  Join an existing Worker  (2 -> 3 -> 4)")
+            elif number == 5:
+                print("\n  Administrator")
+            elif number == 8:
+                print("\n  Manual Worker setup")
+            print(f"  {number:2}  {label}")
+        print("\n   0  Exit     /back  Cancel a prompt")
+        try:
+            choice = input("Select a number > ").strip()
+            if choice.lower() in ("0", "q", "exit"):
+                return
+            if choice not in {str(i) for i in range(1, len(MENU) + 1)}:
+                print("Choose a number from 0 to 10.")
+                continue
+            command, label = MENU[int(choice) - 1]
+            print(f"\n{label}")
+            execute(questions(command, folder, authority), folder, authority)
+            if command in next_steps:
+                print(next_steps[command])
+        except Cancelled:
+            print("Cancelled.")
+            continue
+        except EOFError:
+            return
+        except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+            print(f"Could not complete this step: {error}")
+        try:
+            if input("\nEnter to return to the menu, or 0 to exit > ").strip() == "0":
+                return
+        except EOFError:
+            return
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, prog="setup_certs")
     parser.add_argument("--dir", type=Path, default=Path(os.getenv("MT_CERT_DIR", ROOT / "certs")),
                         help="Runtime certificate directory")
     parser.add_argument("--authority", type=Path, default=Path(os.getenv("MT_CA_DIR", ROOT / ".mt-ca")),
                         help="Private issuer directory on the administrator machine")
-    commands = parser.add_subparsers(dest="command", required=True)
+    commands = parser.add_subparsers(dest="command", help="Omit to open the interactive menu")
+    cmd = commands.add_parser("controller-request", help="Request access from an additional PC")
+    cmd.add_argument("--name", default="controller")
+    cmd = commands.add_parser("controller-approve", help="Sign a new Controller request on the CA machine")
+    cmd.add_argument("request", type=Path)
+    cmd.add_argument("--name", default="controller", help="Expected client DNS name")
+    cmd.add_argument("--worker", action="append", default=[], help="Include a registered replay target (repeatable)")
+    cmd = commands.add_parser("controller-install", help="Install the public response on the requesting PC")
+    cmd.add_argument("response", type=Path)
+    cmd.add_argument("--fingerprint", required=True, help="CA SHA-256 from the administrator")
     commands.add_parser("init", help="Create an encrypted CA and controller identity").add_argument(
         "--name", default="controller")
     commands.add_parser("status", help="Show local and issued certificate expiry dates")
@@ -295,26 +535,10 @@ def main():
     require(not folder.is_symlink() and not authority.is_symlink(), "Use real directories.")
     require(not folder.resolve().is_relative_to(authority.resolve()) and
             not authority.resolve().is_relative_to(folder.resolve()), "Keep CA and runtime directories separate.")
-    if args.command == "init":
-        init(folder, authority, args.name)
-    elif args.command == "status":
-        status(folder, authority)
-    elif args.command == "request":
-        csr = create_request(folder, args.name, "worker")
-        print(f"Request {folder / 'worker.csr'}\nPublic key SHA-256 {inspect_request(csr)[1]}")
-    elif args.command == "install":
-        ca = args.ca.read_bytes()
-        require(ca_id(ca) == args.fingerprint.lower(), "Wrong CA fingerprint.")
-        name, _ = inspect_request((folder / "worker.csr").read_bytes())
-        install(folder, ca, args.cert.read_bytes(), "worker", name)
-        print(f"Installed worker {name} in {folder}")
-    elif args.command == "renew":
-        csr = (folder / "controller.csr").read_bytes()
-        name, cert = sign(authority, csr, "controller", [], None)
-        install(folder, (authority / "ca.pem").read_bytes(), cert, "controller", name)
-        print(f"Renewed controller {name}")
+    if args.command is None:
+        menu(folder, authority)
     else:
-        issue_worker(args, authority)
+        execute(args, folder, authority)
 
 
 if __name__ == "__main__":
@@ -323,5 +547,7 @@ if __name__ == "__main__":
             print(json.dumps(remote_task(ENROLLMENT)))
         else:
             main()
+    except KeyboardInterrupt:
+        sys.exit("Cancelled.")
     except (OSError, ValueError, EOFError, KeyError, subprocess.SubprocessError) as error:
         sys.exit(f"Certificate setup failed. {error}")
