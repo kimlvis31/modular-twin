@@ -193,14 +193,17 @@ class Simulation(QWidget):
         self.subbands.setValue(DEFAULT_SUBBANDS)
         self.subbands.setToolTip("Each interval requires a separate trace at the same transmission time.")
         self.rt_workers = QSpinBox()
-        self.rt_workers.setRange(1,4)
+        self.rt_workers.setRange(1,8)
         self.rt_workers.setValue(2)
         self.rt_workers.setToolTip("Independent timestamp partitions on the local GPU. Each worker owns a scene.")
         fields.addRow("RT workers",self.rt_workers)
+        self.pipeline = QCheckBox("Overlap RT and MATLAB")
+        self.pipeline.setToolTip("Read complete RT windows in order and overlap one SQLite write. Uses more memory.")
+        fields.addRow(self.pipeline)
         self.engines = QSpinBox()
         self.engines.setRange(1,8)
         self.engines.setValue(4)
-        self.engines.setToolTip('Fixed Ideal supports four parallel CPU sessions. Use fewer to reduce memory use.')
+        self.engines.setToolTip('Fixed Ideal supports up to eight parallel CPU sessions. Use fewer to reduce memory use.')
         fields.addRow('MATLAB engines',self.engines)
         self.gpu_fft = QCheckBox('GPU receiver FFT')
         self.gpu_fft.setToolTip('Experimental. Requires local MATLAB Parallel Computing Toolbox. Speed depends on hardware.')
@@ -391,9 +394,11 @@ class Simulation(QWidget):
         single = self.sensing.currentData()!="both"
         predict = self.reception.currentData()=="realistic"
         if base:
-            self.engines.setMaximum(4 if not predict and self.sensing.currentData()=="fixed" else 2)
+            self.engines.setMaximum(8 if not predict and self.sensing.currentData()=="fixed" else 2)
         self.parallel.setItemText(0,"Parallel RT then MATLAB" if not predict and self.sensing.currentData()=="fixed" else "Confirmed parallel")
         self.fields.setRowVisible(self.rt_workers,base and not live and not predict and
+                                  self.sensing.currentData()=="fixed" and self.parallel.currentData()!="serial")
+        self.fields.setRowVisible(self.pipeline,base and not live and not predict and
                                   self.sensing.currentData()=="fixed" and self.parallel.currentData()!="serial")
         self.parallel.model().item(2).setEnabled(predict)
         if not predict and self.parallel.currentData()=="forecast":
@@ -519,6 +524,10 @@ class Simulation(QWidget):
             parts = line.split()
             if len(parts)==3 and parts[0]==b"TRACE" and parts[1].isdigit() and parts[2].isdigit():
                 k,n = map(int,parts[1:])
+                if getattr(self,"overlapping",False):
+                    if self.bar.maximum()==0:
+                        self.status.setText(f"RT + MATLAB   /   {k:,} of {n:,} transmissions")
+                    continue
                 self.bar.setRange(0,n)
                 self.bar.setValue(k)
                 self.status.setText(f"Sionna RT   /   {k:,} of {n:,} transmissions" if k<n else
@@ -593,6 +602,7 @@ class Simulation(QWidget):
             location = self.target()
             if location and location.remote:
                 args.extend(["--worker-target",location.host,"--reconnect","1"])
+        self.overlapping = "--pipeline" in args
         args.append('--viewer-run')
         self.cancelling = False
         self.output.clear()
@@ -631,6 +641,8 @@ class Simulation(QWidget):
                     args.extend(["--time-parallel","--matlab-engines",str(self.engines.value())])
                     if self.reception.currentData()=="ideal" and self.sensing.currentData()=="fixed":
                         args.extend(["--rt-workers",str(self.rt_workers.value())])
+                        if self.pipeline.isChecked():
+                            args.extend(["--pipeline","--async-storage"])
                     if self.parallel.currentData()=="forecast":
                         args.append("--predict-grants")
         elif self.config['jobs']=='a03_people':

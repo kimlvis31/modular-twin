@@ -111,8 +111,11 @@ class LiveWindow(MountedWindow):
         self.events = scene["events"]
         self.ids = scene["actor_ids"]
         self.loads = load_legs(self.events)
+        self.cached_state = None
 
     def state(self,t):
+        if self.cached_state and self.cached_state[0]==t:
+            return self.cached_state[1]
         check(self.times[0]<=t<=self.times[-1],"Outside the committed motion interval")
         i = max(0,bisect_left(self.times,t)-1)
         f = (t-self.times[i])/(self.times[i+1]-self.times[i])
@@ -126,6 +129,7 @@ class LiveWindow(MountedWindow):
                 clocks[name] = a["route_s"]+f*(b["route_s"]-a["route_s"])
                 lift = a["lift_m"]+f*(b["lift_m"]-a["lift_m"])
             actors[key] = [*p["p_m"][:2],math.degrees(2*math.atan2(z,w)),lift]
+        self.cached_state = t,(actors,clocks)
         return actors,clocks
 
     def cargo(self,now):

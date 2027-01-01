@@ -2,11 +2,13 @@
 from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
 from contextlib import closing
 from functools import lru_cache
+from heapq import heappush, heappop
 from time import perf_counter, perf_counter_ns
+from threading import Condition, Event
 import sqlite3
 
 from common.protocol import check, boundary, digest
-from controller.temporal import fixed_contract, forecast, overlap
+from controller.temporal import fixed_contract, forecast
 from network.packets import ideal_times
 from storage.journal import pack, unpack
 
@@ -48,10 +50,42 @@ def solve(worker,job):
     return result,span,getattr(worker,"solve_intervals",())
 
 
-def run_workers(db,paths,count,cancel,progress):
+class Overlap:
+    """Sweep finished intervals up to the oldest still-running submission."""
+    def __init__(self):
+        self.pending = []
+        self.active = {}
+        self.last = self.shared = self.total = 0
+
+    def add(self,interval,stamp):
+        start,end = interval
+        heappush(self.pending,(start,1,stamp))
+        heappush(self.pending,(end,-1,stamp))
+        self.total += end-start
+
+    def advance(self,limit):
+        while self.pending and self.pending[0][0]<=limit:
+            at,delta,stamp = heappop(self.pending)
+            if len(self.active)>1:
+                self.shared += at-self.last
+            self.last = at
+            count = self.active.get(stamp,0)+delta
+            if count:
+                self.active[stamp] = count
+            else:
+                self.active.pop(stamp,None)
+
+
+def solve_many(worker,jobs):
+    if len(jobs)==1:
+        return [solve(worker,jobs[0])]
+    return worker.trace_batch(jobs)
+
+
+def run_workers(db,paths,count,cancel,progress,publish=None):
     """Each process owns one scene and a different part of the full timeline."""
     width = len(paths.workers)
-    spans,solves = [],[]
+    spans,solves = Overlap(),Overlap()
     loads = [0]*width
     pending = {}
     cached = lru_cache(2*width)(paths.recorded)
@@ -77,13 +111,16 @@ def run_workers(db,paths,count,cancel,progress):
             yield from rows
             lo = rows[-1][0]+1
 
-    chunks = [partition(i*count//width,(i+1)*count//width) for i in range(width)]
+    queue = partition(0,count)
     done = db.execute("SELECT count(*) FROM propagation WHERE paths IS NOT NULL").fetchone()[0]
     resumed = done
     with ThreadPoolExecutor(width,thread_name_prefix="ideal-rt") as pool:
         def dispatch(i):
             nonlocal hits
-            for job in chunks[i]:
+            worker = paths.workers[i]
+            jobs = []
+            limit = 4 if hasattr(worker,"trace_batch") and not paths.source else 1
+            for job in queue:
                 cancel()
                 _,k,t,tx,rx = job
                 if paths.source:
@@ -92,28 +129,97 @@ def run_workers(db,paths,count,cancel,progress):
                         commit(job,hit[tx,rx])
                         hits += 1
                         continue
-                pending[pool.submit(solve,paths.workers[i],job)] = (i,job)
-                break
+                jobs.append(job)
+                if len(jobs)==limit:
+                    break
+            if jobs:
+                submitted = perf_counter_ns()
+                pending[pool.submit(solve_many,worker,jobs)] = (i,jobs,submitted)
         for i in range(width):
             dispatch(i)
         while pending:
             for future in wait(pending,return_when=FIRST_COMPLETED).done:
-                i,job = pending.pop(future)
-                value,span,intervals = future.result()
-                loads[i] += 1
-                spans.append((*span,job[2],"rt"))
-                solves.extend((*interval,job[2],"solve") for interval in intervals)
-                commit(job,value)
+                i,jobs,_ = pending.pop(future)
+                for job,(value,span,intervals) in zip(jobs,future.result(),strict=True):
+                    loads[i] += 1
+                    spans.add(span,job[2])
+                    for interval in intervals:
+                        solves.add(interval,job[2])
+                    commit(job,value)
+                if publish:
+                    db.commit()
+                    publish(db)
                 dispatch(i)
+            limit = min((entry[2] for entry in pending.values()),default=float("inf"))
+            spans.advance(limit)
+            solves.advance(limit)
     db.commit()
     check(done==count,"Incomplete propagation phase")
     return dict(transmissions=count,worker_queries=loads,reused=hits,resumed=resumed,
-                rt_overlap_s=overlap(spans)/1e9,solve_overlap_s=overlap(solves)/1e9,
-                solve_sum_s=sum(b-a for a,b,*_ in solves)/1e9)
+                rt_overlap_s=spans.shared/1e9,solve_overlap_s=solves.shared/1e9,
+                solve_sum_s=solves.total/1e9)
+
+
+class Pipeline:
+    """One RT producer publishes contiguous, durable windows to the controller."""
+    def __init__(self,stack,path,paths,count,cancel,progress):
+        self.condition = Condition()
+        self.stop = Event()
+        self.front = self.low = 0
+        self.wait_s = 0.
+        pool = stack.enter_context(ThreadPoolExecutor(1,thread_name_prefix="rt-producer"))
+        stack.callback(self.stop.set)
+
+        def check_stop():
+            check(not self.stop.is_set(),"Stopped propagation producer")
+            cancel()
+
+        def produce():
+            begin = perf_counter()
+            with closing(sqlite3.connect(path,timeout=30)) as db:
+                db.execute("PRAGMA synchronous=FULL")
+                self.publish(db)
+                stats = run_workers(db,paths,count,check_stop,progress,self.publish)
+                seal(db)
+                stats["trace_s"] = perf_counter()-begin
+                return stats
+
+        self.future = pool.submit(produce)
+        self.future.add_done_callback(self.wake)
+
+    def wake(self,future):
+        with self.condition:
+            self.condition.notify_all()
+
+    def publish(self,db):
+        first = db.execute("SELECT seq,k FROM propagation WHERE seq>=? AND paths IS NULL "
+                           "ORDER BY seq LIMIT 1",(self.low,)).fetchone()
+        with self.condition:
+            if first:
+                self.low,self.front = first
+            else:
+                self.front = float("inf")
+            self.condition.notify_all()
+
+    def wait(self,k):
+        start = perf_counter()
+        with self.condition:
+            self.condition.wait_for(lambda: self.front>k or self.future.done())
+            if self.future.done():
+                self.future.result()
+            check(self.front>k,"Missing propagation window")
+        self.wait_s += perf_counter()-start
+
+
+def seal(db):
+    check(not db.execute("SELECT 1 FROM propagation WHERE paths IS NULL LIMIT 1").fetchone(),
+          "Incomplete propagation table")
+    with db:
+        db.execute("UPDATE propagation_meta SET sealed=1")
 
 
 def precompute(net,steps,paths,args,identity,cancel):
-    """Persist the complete plan first. Every receiver lookup after sealing is read-only."""
+    """Persist the complete plan before allowing any receiver work."""
     start = perf_counter()
     def progress(done,total):
         if getattr(args,"viewer_run",False):
@@ -147,12 +253,13 @@ def precompute(net,steps,paths,args,identity,cancel):
         check(count>0,"No planned radio events")
         ready = perf_counter()
         progress(0,count)
-        result = run_workers(db,paths,count,cancel,progress)
-        check(not db.execute("SELECT 1 FROM propagation WHERE paths IS NULL LIMIT 1").fetchone(),
-              "Incomplete propagation table")
-        with db:
-            db.execute("UPDATE propagation_meta SET sealed=1")
-        progress(count,count)
         exists = bool(db.execute("SELECT 1 FROM sqlite_master WHERE name='run'").fetchone())
+        if getattr(args,"pipeline",False):
+            check(not paths.source,"Pipelining requires fresh propagation")
+            paths.start_pipeline = lambda stack: Pipeline(stack,args.journal,paths,count,cancel,progress)
+            return exists,dict(plan_s=ready-start,elapsed_s=ready-start,pipeline=True)
+        result = run_workers(db,paths,count,cancel,progress)
+        seal(db)
+        progress(count,count)
         result.update(plan_s=ready-start,trace_s=perf_counter()-ready,elapsed_s=perf_counter()-start)
     return exists,result

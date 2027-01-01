@@ -171,6 +171,33 @@ class RT(unittest.TestCase):
                 np.testing.assert_allclose(radios[who+".T1"][0],
                     cache.GetLocalToWorldTransform(tag).ExtractTranslation(),rtol=0,atol=3e-5)
 
+    def test_frame_equivalence(self):
+        from radio.rt_scene import Instances, place, pose_at, FPS, load_pose
+        for name in SITES:
+            w = Warehouse(ROOT/"outputs"/name)
+            for ns in (0,328000000000,328001000000,3599000000000,328000000000):
+                t = ns/1e9
+                reference = Instances()
+                for truck,frames in w.source["tracks"].items():
+                    p = pose_at(frames,t)
+                    place(reference,w.truck,"steel",truck,(*p[:2],0.),p[2],p[3])
+                for worker,frames in w.source["people"].items():
+                    w.worker.add(reference,worker,pose_at(frames,t),w.gaits[worker].phase(ns*FPS/1e9))
+                for key,track in w.source["load_tracks"].items():
+                    p = load_pose(track,t)
+                    if p:
+                        place(reference,w.load,"load","cargo_"+key,p[:3],p[3])
+                expected = reference.meshes()
+                actual,_ = w.frame(ns)
+                repeated,_ = w.frame(ns)
+                self.assertEqual(actual.keys(),expected.keys())
+                for material,mesh in actual.items():
+                    self.assertIs(mesh,repeated[material])
+                    self.assertFalse(mesh.vertices.flags.writeable)
+                    self.assertEqual(mesh.owners,expected[material].owners)
+                    np.testing.assert_array_equal(mesh.vertices,expected[material].vertices)
+                    np.testing.assert_array_equal(mesh.faces,expected[material].faces)
+
     def test_sites(self):
         for name in SITES:
             w = Warehouse(ROOT/"outputs"/name)

@@ -183,17 +183,17 @@ class Journal:
         control.restore(state,k,row["t1_ns"])
         return row["poses"]
 
-    def commit(self,row,networks,path_hash,trace_hash,*,live_state=None):
+    def commit(self,row,networks,path_hash,trace_hash,*,live_state=None,ack=None):
         k = row["step_id"]
         row = dict(row,server_inputs=self.inputs.consume(row["results"],row["t0_ns"]))
         cp = dict(next=k+1,readings=[[label,r] for (label,_),r in self.inputs.latest.items()],
                   path=path_hash.hexdigest(),decisions=trace_hash.hexdigest(),
                   networks={label:snapshot(n) for label,n in networks.items()})
+        encoded = encode(row)
         if live_state is not None:
-            cp["live"] = dict(live_state,last_step=digest(row))
+            cp["live"] = dict(live_state,last_step=hashlib.sha256(encoded).hexdigest())
         # Freeze mutable module state before the next boundary. Queue at most one
         # transaction and keep its request IDs visible until it becomes durable.
-        self.flush()
         links = [(k,label,"/".join(d["pair"]),d["range_m"],d["age_ns"],d["risk"])
                  for label,data in row["results"].items() for d in data["decisions"]]
         requests = [(label,"/".join(d["pair"]),r["request_id"])
@@ -202,7 +202,14 @@ class Journal:
         if "actuation" in row:
             samples = truck_samples(row)
             live = pack(samples),digest(samples)
-        args = k,row["scene_s"],encode(row),encode(cp),links,requests,live
+        args = k,row["scene_s"],encoded,encode(cp),links,requests,live
+        self.flush()
+        self.ack_wait = 0.
+        if ack is not None:
+            from time import perf_counter
+            before = perf_counter()
+            ack.result()
+            self.ack_wait = perf_counter()-before
         if self.writer:
             self.pending_keys.update(requests)
             self.pending = self.writer.submit(self.write_transaction,*args)
@@ -285,7 +292,8 @@ def audit_journal(path):
         if staged:
             sealed = db.execute("SELECT sealed FROM propagation_meta").fetchone()[0]
             planned,filled = db.execute("SELECT count(*),count(paths) FROM propagation").fetchone()
-            check(sealed==1 and planned==filled,
+            partial = summary is None and head["manifest"]["execution"].get("pipeline")
+            check((sealed==1 and planned==filled) or (partial and sealed==0),
                   "Unsealed propagation plan")
         model = head["manifest"]["config"].get("reception_model")
         if model is not None:

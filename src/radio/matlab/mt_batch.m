@@ -33,7 +33,10 @@ while k<=numel(jobs)
         if width>1, widths(end+1) = width; end
         k = last+1;
     else
-        if j.dwm
+        if j.dwm && isstruct(j.settings)
+            result = mt_dwm_group(j,{j.settings},receiver);
+            rows{k} = result{1};
+        elseif j.dwm
             rows{k} = mt_dwm(j.distance,j.model,receiver,j.settings);
         else
             rows{k} = mt_packet(j.distance,j.model,receiver,j.settings);
@@ -43,6 +46,8 @@ while k<=numel(jobs)
 end
 if matrix
     encoded = jsonencode(struct("rows",{rows},"batches",numel(widths),"columns",sum(widths)));
+elseif ~isempty(jobs) && isstruct(jobs(1).settings)
+    encoded = ['[',strjoin(rows,','),']'];
 else
     encoded = jsonencode(rows);
 end

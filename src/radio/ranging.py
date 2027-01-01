@@ -25,10 +25,16 @@ def _dispatch(engines, keys, receiver, calls, gpu_batch=False):
             method = engine.mt_dwm if dwm else engine.mt_packet
             args = d,model,receiver,encoded
         else:
-            rows = [dict(distance=d,model=model,settings=opts,dwm=dwm)
-                    for d,model,opts,dwm in group]
             method = engine.mt_batch
-            args = json.dumps(rows,allow_nan=False),receiver
+            if not gpu_batch and all(key[3] and key[2].startswith("{") for key in group):
+                # Options already contain valid JSON. Keep the exact numeric text.
+                rows = [json.dumps(dict(distance=d,model=model,dwm=True),allow_nan=False)[:-1]
+                        + ',"settings":'+opts+'}' for d,model,opts,_ in group]
+                args = "["+",".join(rows)+"]",receiver
+            else:
+                rows = [dict(distance=d,model=model,settings=opts,dwm=dwm)
+                        for d,model,opts,dwm in group]
+                args = json.dumps(rows,allow_nan=False),receiver
             if gpu_batch:
                 args += (True,)
             calls["batches"] += 1
@@ -116,7 +122,7 @@ def ranging(backend, channel, receiver="peak", engines_count=None, gpu_fft=False
             fresh = _dispatch(engines,missing,receiver,calls,gpu_batch)
             profile["engine_s"] += perf_counter()-start
             for key,raw in fresh.items():
-                decoded = json.loads(raw)
+                decoded = raw if isinstance(raw,dict) else json.loads(raw)
                 profile.update(decoded.pop("mt_cost",{}))
                 values[key] = decoded
             calls["misses"] += len(missing)

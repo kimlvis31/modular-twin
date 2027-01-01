@@ -103,6 +103,18 @@ class TimeParallel(TestCase):
             else:
                 self.assertEqual(concurrent[0][0]["attempts"],[])
 
+    def test_overlap_across_idle_windows(self):
+        with ExitStack() as stack:
+            timeline = Timeline(SimpleNamespace(workers=[object()]),[object()],5,stack)
+            timeline.tables = {k:{} for k in range(5)}
+            timeline.submitted = {0:1,2:1,4:1}
+            for k in range(5):
+                if k%2==0:
+                    timeline.accepted = [(10,30,10*k,"rx"),(15,25,10*k+1,"rx")]
+                timeline.finish(k)
+            self.assertAlmostEqual(timeline.stats["receiver_overlap_s"]*1e9,20.)
+            self.assertFalse(timeline.previous)
+
     def test_overlap_counts_distinct_times(self):
         spans = [(2,12,100,"rt"),(4,11,100,"rx")]
         self.assertEqual(overlap(spans),0)
@@ -136,10 +148,16 @@ class TimeParallel(TestCase):
         base = ["--batch","physical","--input","motion.sqlite","--output","run.sqlite"]
         parallel = [*base,"--time-parallel"]
         for size in (1,2,4,8):
+            flags = ["--pipeline","--async-storage","--matlab-engines",str(size),"--rt-workers",str(size)]
+            parsed = arguments(parallel+flags)
+            self.assertTrue(parsed.pipeline and parsed.async_storage)
+            self.assertEqual((parsed.matlab_engines,parsed.rt_workers),(size,size))
             args = arguments(parallel+["--matlab-engines","4","--matlab-batch-size",str(size)])
             self.assertEqual((args.matlab_engines,args.matlab_batch_size),(4,size))
         with redirect_stderr(StringIO()):
-            for flags in (["--matlab-batch-size","8"], ["--time-parallel","--matlab-engines","5"],
+            for flags in (["--pipeline"], ["--time-parallel","--pipeline","--reception-model","realistic"],
+                          ["--time-parallel","--pipeline","--reuse-channels","old.sqlite"],
+                          ["--matlab-batch-size","8"], ["--time-parallel","--matlab-engines","9"],
                           ["--time-parallel","--sensing","adaptive","--matlab-engines","3"],
                           ["--time-parallel","--reception-model","realistic","--matlab-batch-size","4"],
                           ["--time-parallel","--matlab-batch-size","3"]):

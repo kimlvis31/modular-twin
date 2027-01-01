@@ -102,12 +102,18 @@ class PathEngine:
         if self.scene is None or self.layout != layout:
             self._build(moving)
             self.layout = layout
+            self.uploaded = moving
         elif moving:
             params = self.scene.mi_scene_params
+            updated = False
             for material,data in moving.items():
-                params[self.dynamic[material]] = data.vertices.ravel()
-            params.update()
-            self.scene.scene_geometry_updated()
+                if not data.immutable or data is not self.uploaded[material]:
+                    params[self.dynamic[material]] = data.vertices.ravel()
+                    updated = True
+            if updated:
+                params.update()
+                self.scene.scene_geometry_updated()
+                self.uploaded = moving
         for name,device in self.devices.items():
             xyz,yaw = positions[name]
             device.position = list(xyz)

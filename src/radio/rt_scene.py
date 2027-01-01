@@ -25,6 +25,7 @@ class Mesh:
     vertices: np.ndarray
     faces: np.ndarray
     owners: tuple
+    immutable: bool = False
 
 
 class Builder:
@@ -233,6 +234,58 @@ def mounted(pose, xyz):
     return (x+c*u-s*v, y+s*u+c*v, z)
 
 
+class MovingGroup:
+    """One topology per visible object list. Never mutate an earlier frame."""
+    def __init__(self, pieces, body=None):
+        self.body = body
+        self.bind = np.concatenate([points for _,points,_ in pieces])
+        indices, labels, lift = [], [], []
+        offset = 0
+        for name,points,faces in pieces:
+            indices.append(np.asarray(faces,dtype="uint32")+offset)
+            labels.extend([name]*len(faces))
+            lift.extend([name.startswith("Chassis/Lift/")]*len(points))
+            offset += len(points)
+        self.indices = np.concatenate(indices)
+        self.labels = tuple(labels)
+        self.lift = np.asarray(lift)
+        self.names = None
+
+    def mesh(self, poses):
+        # Values are immutable (x, y, z, yaw, phase or lift) tuples.
+        names = tuple(poses)
+        if names != self.names:
+            self.faces = np.concatenate([self.indices+i*len(self.bind) for i in range(len(names))])
+            self.owners = tuple(n if self.body else n+"."+label for n in names for label in self.labels)
+            self.previous = {}
+            self.names = names
+        changed = [i for i,n in enumerate(names) if self.previous.get(n)!=poses[n]]
+        if not changed:
+            return self.last
+        values = [poses[names[i]] for i in changed]
+        points = np.broadcast_to(self.bind,(len(changed),*self.bind.shape))
+        if self.body:
+            points = points.copy()
+            for i,p in enumerate(values):
+                if p[4]:
+                    points[i] = self.body.pose(p[4])
+        angles = [radians(p[3]) for p in values]
+        matrices = np.array([((cos(a),sin(a),0),(-sin(a),cos(a),0),(0,0,1)) for a in angles])
+        vertices = points @ matrices + np.asarray([p[:3] for p in values])[:,None,:]
+        if self.lift.any():
+            vertices[:,self.lift,2] += np.asarray([p[4] for p in values])[:,None]
+        if len(changed)==len(names):
+            full = vertices.astype("f")
+        else:
+            full = self.last.vertices.reshape(len(names),-1,3).copy()
+            full[changed] = vertices
+        self.previous = poses.copy()
+        full.setflags(write=False)
+        self.faces.setflags(write=False)
+        self.last = Mesh(full.reshape(-1,3),self.faces,self.owners,immutable=True)
+        return self.last
+
+
 class Warehouse:
     def __init__(self, folder, source=None):
         self.source = s = load_hour(folder) if source is None else source
@@ -248,25 +301,30 @@ class Warehouse:
         self.hashes["gait"] = "usd-walk-v1"
         self.load = model(cargo_asset(s["site"]))
         self.tag = tag_mount()
+        self.fleet = MovingGroup(self.truck)
+        self.humans = MovingGroup([("",self.worker.bind,self.worker.faces)],self.worker)
+        self.freight = MovingGroup(self.load)
 
     def frame(self, ns, motion=None):
         t = ns / 1e9
         if not 0 <= t < self.source['duration_s']:
             raise ValueError("Outside schedule")
-        b = Instances()
-        radios = {}
+        trucks,people,loads,radios = {},{},{},{}
         for truck,frames in self.source['tracks'].items():
             p = motion["actors"][truck] if motion is not None else pose_at(frames,t)
             for i,pos in enumerate(self.source['anchors_m'],1):
                 radios[f"{truck}.A{i}"] = (mounted(p,pos), radians(p[2]))
-            place(b,self.truck,"steel",truck,(*p[:2],0.),p[2],p[3])
+            trucks[truck] = (p[0],p[1],0.,p[2],p[3])
         for worker,frames in self.source["people"].items():
             p = motion["actors"][worker] if motion is not None else pose_at(frames,t)
             radios[worker+".T1"] = (mounted(p,self.tag),radians(p[2]))
             # Absolute TX time, independent of vehicle clocks and processing order.
-            self.worker.add(b,worker,p,self.gaits[worker].phase(ns*FPS/1e9))
+            people[worker] = (p[0],p[1],0.,p[2],self.gaits[worker].phase(ns*FPS/1e9))
         for name,track in self.source["load_tracks"].items():
             pose = load_pose(track,motion["loads"][name] if motion is not None else t)
             if pose:
-                place(b,self.load,"load","cargo_"+name,pose[:3],pose[3])
-        return b.meshes(),radios
+                loads["cargo_"+name] = (*pose,0.)
+        meshes = {"steel":self.fleet.mesh(trucks),"body":self.humans.mesh(people)}
+        if loads:
+            meshes["load"] = self.freight.mesh(loads)
+        return meshes,radios

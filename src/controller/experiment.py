@@ -271,13 +271,18 @@ def experiment(cfg, args, output=None):
         staged = cfg.get("ideal_schedule") and not sensors
         prepared = False
         pre = None
+        pipeline = getattr(args,"pipeline",False)
+        check(not pipeline or (staged and temporal),"Pipelining requires a fixed Ideal schedule")
         if staged:
+            from contextlib import nullcontext
             from controller.propagation import precompute
+            if pipeline:
+                meta["execution"]["pipeline"] = True
             check(args.journal and cfg.get("rt_events") and len(cfg["seeds"])==1
                   and cfg["mac"]["parallel_limit"]==1,"Fixed Ideal requires a single isolated Batch journal")
             planner = Network(cfg,specs,"fixed",cfg["seeds"][0],scene,stack,None,args.channel)
             clock["radio_trigger"] = cfg["ideal_schedule"]
-            with ExitStack() as rt_stack:
+            with (nullcontext(stack) if pipeline else ExitStack()) as rt_stack:
                 paths = batch.Paths(cfg,scene,args,rt_stack,code)
                 if paths.source:
                     meta["execution"]["channels"] = paths.source.identity
@@ -288,8 +293,8 @@ def experiment(cfg, args, output=None):
         receivers = []
         if paired and not sensors:
             count = getattr(args,"matlab_engines",None)
-            if temporal and (count or 1)>2:
-                check(staged and count<=4,"Three or four time workers require Fixed Ideal")
+            if temporal and (count or 1)>=2:
+                check(count==2 or staged and count<=8,"More than two time workers require Fixed Ideal")
                 # Each receiver owns its session, cache and counters. On partial
                 # startup failure, join all launches before closing their stacks.
                 owners = [stack.enter_context(ExitStack()) for _ in range(count)]
@@ -302,8 +307,6 @@ def experiment(cfg, args, output=None):
                 measure = stack.enter_context(ranging(args.radio,args.channel,args.receiver,
                     1 if temporal else count,getattr(args,"uwb_gpu",False),getattr(args,"uwb_gpu_batch",False)))
                 receivers = [measure]
-                if temporal and count==2:
-                    receivers.append(stack.enter_context(ranging(args.radio,args.channel,args.receiver,1)))
         if paired and not sensors and cfg.get("rt_events"):
             measure.tracer = paths if staged else batch.Paths(cfg,scene,args,stack,code)
             if measure.tracer.source:
@@ -372,7 +375,14 @@ def experiment(cfg, args, output=None):
                 world.last = previous[-len(world.names):]
         motion = (batch.WorkerMotion(world) if world else
                   batch.RecordedMotion(timeline,cfg["start_s"],n,sensors))
+        # Only the remote ACK can run concurrently with checkpoint preparation.
+        # Never advance or make a step durable before that ACK succeeds.
+        ack_pool = stack.enter_context(ThreadPoolExecutor(1)) if live and remote else None
+        ack_wait = 0.
+        latencies = []
         ready = time.perf_counter()
+        if pipeline:
+            paths.pipeline = paths.start_pipeline(stack)
         ping_max = ping_total = world.heartbeat(start) if world else 0.
         ping_count = 1
         cost = dict(physics=0.,radio_and_policy=0.,commit=0.,storage=0.)
@@ -390,19 +400,23 @@ def experiment(cfg, args, output=None):
             arrived = time.perf_counter()
             cost["physics"] += arrived-tic
             t = cfg["start_s"]+k*n/60
-            cargo = motion.observed["cargo"] if sensors else timeline.cargo(t)
             window = window_type(scene,rows,cfg["start_s"],index) if paired else None
             if live:
                 cargo = window.cargo(t)
                 for tracer in measure.tracer.workers:
                     tracer.live = window
                 control.observe(window.rows,world.applied)
+            else:
+                cargo = motion.observed["cargo"] if sensors else timeline.cargo(t)
             decisions = batch.decisions(networks,ctx,window,args,measure,motion.observed)
             if live:
                 signals = control.next(ctx,decisions)
             decided = time.perf_counter()
             cost["radio_and_policy"] += decided-arrived
-            motion.commit()
+            if ack_pool:
+                pending_ack = ack_pool.submit(motion.commit)
+            else:
+                motion.commit()
             ack = time.perf_counter()
             cost["commit"] += ack-decided
             path_hash.update(encode(rows))
@@ -418,19 +432,27 @@ def experiment(cfg, args, output=None):
             if journal:
                 if live:
                     journal.commit(row,networks,path_hash,trace_hash,
-                                   live_state=control.checkpoint(world.drive_state))
+                                   live_state=control.checkpoint(world.drive_state),
+                                   ack=pending_ack if ack_pool else None)
+                    ack_wait += journal.ack_wait
                 else:
                     journal.commit(row,networks,path_hash,trace_hash)
             elif visual:
                 retain(frame_of(row))
             write(row)
-            cost["storage"] += time.perf_counter()-ack
+            recorded = time.perf_counter()
+            cost["storage"] += recorded-ack
+            latencies.append((recorded-tic)*1000)
             if getattr(args, "viewer_run", False) and (k+1 == steps or k % cfg["rate_hz"] == 0):
                 print(f"STEP {k+1} {steps}", flush=True)
         if journal:
             flush_at = time.perf_counter()
             journal.flush()
             cost["storage"] += time.perf_counter()-flush_at
+        if pipeline:
+            pre.update(paths.pipeline.future.result(),window_wait_s=paths.pipeline.wait_s)
+        cost["commit"] += ack_wait
+        cost["storage"] -= ack_wait
         elapsed = time.perf_counter()-ready
         pre_s = pre["elapsed_s"] if pre else 0.
         if pre:
@@ -454,6 +476,12 @@ def experiment(cfg, args, output=None):
             packet_calls=dict(measure.calls) if hasattr(measure,"calls") else None,
             packet_cache=measure.cache_info()._asdict() if hasattr(measure,"cache_info") else None,
             transport="tls" if remote else "local",ping_mean_ms=ping_total/ping_count)
+        if latencies:
+            latencies.sort()
+            summary["performance"]["window_ms"] = {
+                name:latencies[(len(latencies)*q-1)//100] for name,q in (("p50",50),("p95",95),("max",100))}
+        if ack_pool:
+            summary["performance"]["ack_wait_s"] = ack_wait
         if cfg.get("rt_events"):
             summary["reception_model"] = meta["execution"]["reception_model"]
             summary["rt_events"] = cfg["rt_events"]

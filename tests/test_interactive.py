@@ -34,6 +34,20 @@ class Interactive(unittest.TestCase):
         with self.assertRaises(ValueError):
             resumed.restore(dict(state,speed={"forklift1":31}),15)
 
+    def test_lost_commit_ack_cannot_write(self):
+        from concurrent.futures import Future
+        from unittest.mock import Mock
+        from storage.journal import Journal
+        store = Mock(writer=None)
+        store.inputs.consume.return_value = {}
+        store.inputs.latest = {}
+        pending = Future()
+        pending.set_exception(ConnectionError("No acknowledgement"))
+        row = dict(step_id=0,t0_ns=0,scene_s=0,results={})
+        with self.assertRaisesRegex(ConnectionError,"acknowledgement"):
+            Journal.commit(store,row,{},Mock(hexdigest=lambda:"a"),Mock(hexdigest=lambda:"b"),ack=pending)
+        store.write_transaction.assert_not_called()
+
     def test_journal_boundary(self):
         import sqlite3
         from types import SimpleNamespace

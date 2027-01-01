@@ -82,6 +82,52 @@ class Batch(TestCase):
             with self.assertRaisesRegex(ValueError,"Corrupt precomputed"):
                 lookup(db,0)
 
+    @skipUnless(os.environ.get("MT_TEST_DIR"),"Requires a scratch folder")
+    def test_pipeline_failure_and_resume(self):
+        from controller.propagation import precompute, lookup
+        path = Path(os.environ["MT_TEST_DIR"])/(uuid4().hex+".db")
+        args = SimpleNamespace(journal=path,resume=False,pipeline=True)
+        radio = Radio()
+        paths = SimpleNamespace(source=None,workers=[radio],recorded=lambda k:{})
+        rows = [(i,i//3,i+1,"tx","rx") for i in range(12)]
+        original = radio.trace
+        def fail(t,tx,rx):
+            if t==5:
+                raise RuntimeError("RT stopped")
+            return original(t,tx,rx)
+        with patch("controller.propagation.schedule",return_value=iter(rows)):
+            precompute(None,4,paths,args,"fixed",lambda:None)
+        with ExitStack() as stack, patch.object(radio,"trace",fail):
+            pipeline = paths.start_pipeline(stack)
+            with self.assertRaisesRegex(RuntimeError,"RT stopped"):
+                pipeline.wait(2)
+        with closing(sqlite3.connect(path)) as db:
+            self.assertEqual(db.execute("SELECT count(paths) FROM propagation").fetchone()[0],4)
+            self.assertEqual(db.execute("SELECT sealed FROM propagation_meta").fetchone()[0],0)
+        args.resume = True
+        precompute(None,4,paths,args,"fixed",lambda:None)
+        with ExitStack() as stack, closing(sqlite3.connect(path)) as db:
+            pipeline = paths.start_pipeline(stack)
+            for k in range(4):
+                pipeline.wait(k)
+                self.assertEqual(len(lookup(db,k)),3)
+            self.assertEqual(pipeline.future.result()["resumed"],4)
+            self.assertEqual(db.execute("SELECT sealed FROM propagation_meta").fetchone()[0],1)
+
+    def test_sweep(self):
+        from controller.propagation import Overlap
+        from controller.temporal import overlap
+        intervals = [(5,12,2,"rt"),(1,8,1,"rt"),(8,14,1,"rt"),(15,21,3,"rt"),(12,16,4,"rt")]
+        sweep = Overlap()
+        for start,end,t,_ in intervals[:2]:
+            sweep.add((start,end),t)
+        sweep.advance(7)
+        for start,end,t,_ in intervals[2:]:
+            sweep.add((start,end),t)
+        sweep.advance(30)
+        self.assertEqual(sweep.shared,overlap(intervals))
+        self.assertFalse(sweep.pending)
+
     def test_frequency_models(self):
         from radio.device import frequency_plan
         from radio.event_rt import channel, spectral_channel, ray_rows
@@ -251,11 +297,21 @@ class Batch(TestCase):
             args = ["--warehouse",panel.scenario.currentData(),"--sensing","fixed"]
             panel.physical_args(args)
             parsed = arguments(args)
-            self.assertEqual(panel.engines.maximum(),4 if model=="ideal" else 2)
+            self.assertEqual(panel.engines.maximum(),8 if model=="ideal" else 2)
             self.assertEqual(parsed.matlab_engines,4 if model=="ideal" else 2)
             self.assertEqual(parsed.reception_model,model)
             self.assertTrue(parsed.time_parallel)
             self.assertEqual(panel.rt_workers.isVisible(),model=="ideal")
+            self.assertEqual(panel.pipeline.isVisible(),model=="ideal")
+            self.assertEqual(panel.rt_workers.maximum(),8)
+            if model=="ideal":
+                panel.pipeline.setChecked(True)
+                flags = []
+                panel.physical_args(flags)
+                self.assertIn("--pipeline",flags)
+                self.assertIn("--async-storage",flags)
+            else:
+                self.assertFalse(parsed.pipeline)
             self.assertEqual(parsed.rt_workers,2 if model=="ideal" else 1)
         panel.parallel.setCurrentIndex(2)
         panel.reception.setCurrentIndex(0)

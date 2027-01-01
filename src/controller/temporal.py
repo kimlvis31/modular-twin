@@ -104,6 +104,7 @@ class Timeline:
         self.jobs = {}
         self.tables = {}
         self.previous = []
+        self.submitted = {}
         self.example = None
         self.accepted = []
 
@@ -118,6 +119,7 @@ class Timeline:
 
     def submit(self,k,key):
         if key not in self.jobs:
+            self.submitted.setdefault(k,perf_counter_ns())
             self.jobs[key] = (k,self.executor.submit(self.calculate,*key,self.tables[k]))
 
     def prepare(self,net,ctx,slots,budget,origin):
@@ -183,22 +185,26 @@ class Timeline:
             if window==k:
                 self.collect(key,False)
         del self.tables[k]
-        # Window k+1 is not launched until k-1 is drained. Two adjacent windows
-        # suffice to count overlaps, even when their completion order differs.
-        curr,prev = self.accepted,self.previous
+        # Confirmed plans can run many windows ahead, including across idle ticks.
+        # Retain every span that could still intersect an outstanding submission.
+        self.submitted.pop(k,None)
+        cutoff = min(self.submitted.values(),default=perf_counter_ns())
+        curr,prev = self.accepted,[span for _,span in self.previous]
         for kind,label in ((None,"overlap_s"),("rt","rt_overlap_s"),("rx","receiver_overlap_s")):
             a = [s for s in prev if not kind or s[3]==kind]
             b = [s for s in curr if not kind or s[3]==kind]
             self.stats[label] += (overlap(a+b)-overlap(a))/1e9
-        for a,b,t,phase in prev:
+        for window,(a,b,t,phase) in self.previous:
             for c,d,u,next_phase in curr:
                 shared = min(b,d)-max(a,c)
                 if shared>0 and t!=u:
                     self.stats["cross_window"] += 1
                     if not self.example or shared>self.example["overlap_ns"]:
-                        self.example = dict(windows=[k-1,k],scene_ns=[t,u],
+                        self.example = dict(windows=[window,k],scene_ns=[t,u],
                                             operations=[phase,next_phase],overlap_ns=shared)
-        self.previous,self.accepted = curr,[]
+        self.previous.extend((k,span) for span in curr)
+        self.previous = [(window,span) for window,span in self.previous if span[1]>cutoff]
+        self.accepted = []
         if k+1==self.steps:
             check(not self.jobs,"Undrained time workers")
 
@@ -300,6 +306,7 @@ class ConfirmedTimeline(Timeline):
         self.stats["multi_grant_batches"] += int(len(plan)>1)
         if k not in self.tables:
             self.tables[k] = self.paths.recorded(k)
+        self.submitted.setdefault(k,perf_counter_ns())
         for i in range(0,len(plan),self.batch_size):
             keys = plan[i:i+self.batch_size]
             future = self.executor.submit(self.group,keys,self.tables[k])

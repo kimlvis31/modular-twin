@@ -80,6 +80,23 @@ class Tracer:
         before = perf_counter()
         response = self.rpc(request)
         self.profile["rpc_s"] += perf_counter()-before
+        return self.decode(request,response,senders,receivers)
+
+    def trace_batch(self,jobs):
+        """Reduce pipe round trips, keeping an independent solve for every TX."""
+        requests = [dict(scene_ns=t,tx=[module(tx)],rx=[module(rx)]) for _,_,t,tx,rx in jobs]
+        before = perf_counter()
+        responses = self.rpc({"batch":requests})["batch"]
+        self.profile["rpc_s"] += perf_counter()-before
+        self.profile["rpc_batches"] += 1
+        results = []
+        for job,request,response in zip(jobs,requests,responses,strict=True):
+            tx,rx = job[-2:]
+            value = self.decode(request,response,[tx],[rx])[tx,rx]
+            results.append((value,self.last_interval,self.solve_intervals))
+        return results
+
+    def decode(self,request,response,senders,receivers):
         self.solve_intervals = response["solve_ns"]
         check(len(self.solve_intervals)==len(response["frequencies_hz"]),"Incomplete RT solve")
         self.last_interval = response.get("work_ns")
@@ -127,8 +144,8 @@ def serve():
     plan = settings.pop("frequency_plan")
     frequencies = plan["frequencies_hz"]
     solver = None
-    for line in sys.stdin.buffer:
-        event = json.loads(line)
+    def trace(event):
+        nonlocal solver
         work_start = perf_counter_ns()
         tic = perf_counter()
         moving,radios = world.frame(event["scene_ns"],event.get("motion"))
@@ -156,6 +173,11 @@ def serve():
         response = dict(request=event,positions=positions,timing=timing,
                         work_ns=(work_start,perf_counter_ns()),solve_ns=intervals,
                         frequencies_hz=frequencies,paths=groups)
+        return response
+
+    for line in sys.stdin.buffer:
+        event = json.loads(line)
+        response = {"batch":[trace(e) for e in event["batch"]]} if "batch" in event else trace(event)
         sys.stdout.buffer.write(encode(response)+b"\n")
         sys.stdout.buffer.flush()
 

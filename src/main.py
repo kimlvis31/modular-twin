@@ -52,13 +52,14 @@ def arguments(argv=None):
                    help="Drive a base schedule in lockstep using the physics worker")
     p.add_argument("--actuation",choices=("risk","observe"),
                    help="Brake on high risk or monitor the same route without intervention")
+    p.add_argument("--pipeline",action="store_true",help="Run MATLAB on complete Fixed Ideal windows during RT")
     p.add_argument("--time-parallel",action="store_true",help="Overlap PHY work across slots and adjacent windows of one base policy")
     p.add_argument("--serial", action="store_true", help="Sequential condition reference")
     from radio.device import FREQUENCY_MODELS, MAX_SUBBANDS
     p.add_argument("--frequency-model",choices=tuple(FREQUENCY_MODELS),
                    help="Sionna RT frequency evaluation for physical base scenarios (default center)")
     p.add_argument("--subbands",type=int,metavar="N",help="Equal-width intervals for the subband model")
-    p.add_argument("--rt-workers", type=int, choices=(1,2,3,4), default=None, help="Independent CUDA scenes")
+    p.add_argument("--rt-workers", type=int, choices=range(1,9), default=None, help="Independent CUDA scenes")
     action.add_argument("--rt-capture",action="store_true",help="Run the base schedule MAC and record actual TX events")
     p.add_argument("--site",choices=("a2_base","a3_base","a5_base"),help="Base site for export or event simulation")
     p.add_argument("--output",type=Path,help="New SQLite recording or event journal")
@@ -150,9 +151,9 @@ def arguments(argv=None):
     if args.rt_workers is None:
         args.rt_workers = 2 if full and not args.serial else 1
     if args.rt_workers>2 and not full:
-        p.error("Three or four RT workers require Fixed Ideal")
-    if args.async_storage and not (args.batch or args.rt_capture):
-        p.error("--async-storage requires --batch or --rt-capture")
+        p.error("More than two RT workers require Fixed Ideal")
+    if args.async_storage and not (args.batch or args.rt_capture or (args.schedule and not args.interactive and args.journal)):
+        p.error("--async-storage requires a Batch journal or --rt-capture")
     if args.condition and args.batch!="sensors":
         p.error("--condition selects the source for --batch sensors")
     if args.export_physical:
@@ -182,9 +183,11 @@ def arguments(argv=None):
         p.error("Select a base communication run for RT options and --batch for --input")
     if args.predict_grants and (not args.time_parallel or args.reception_model!="realistic"):
         p.error("--predict-grants requires --time-parallel and realistic reception")
+    if args.pipeline and not (full and args.time_parallel and not args.reuse_channels and not args.rt_capture):
+        p.error("--pipeline requires Fixed Ideal --time-parallel without channel reuse or capture")
     if args.matlab_batch_size and not (full and args.time_parallel):
         p.error("--matlab-batch-size requires Fixed Ideal with --time-parallel")
-    engine_limit = 4 if full else 2
+    engine_limit = 8 if full else 2
     if args.time_parallel and (not (args.batch=="physical" or args.rt_capture or
             args.schedule in ("a2_base","a3_base","a5_base")) or args.serial or args.sensing=="both"
             or args.uwb_gpu_batch or args.uwb_gpu or (args.matlab_engines or 1)>engine_limit):

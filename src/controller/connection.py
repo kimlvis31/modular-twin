@@ -48,6 +48,7 @@ def connection(engine, remote=None):
             proc.stdin.close()
             peer, _ = listener.accept()
             with peer:
+                peer.setsockopt(socket.IPPROTO_TCP,socket.TCP_NODELAY,1)
                 peer.settimeout(10)
                 check(secrets.compare_digest(read_exact(peer, 32), token), "Worker authentication")
                 yield peer

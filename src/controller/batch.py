@@ -200,6 +200,8 @@ class Paths:
     def recorded(self,k):
         if hasattr(self,"sealed"):
             from controller.propagation import lookup
+            if hasattr(self,"pipeline"):
+                self.pipeline.wait(k)
             return lookup(self.sealed,k)
         table = {}
         if not self.source:

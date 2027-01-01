@@ -166,6 +166,12 @@ class Stability(unittest.TestCase):
                 self.assertEqual([values[k] for k in keys[:size]],list(map(str,range(size))))
                 self.assertEqual(calls["engine_calls"],min(count,size))
 
+        configs = [dict(channel_number=5,scene_ns=328000000001+i,rays=[[1e-9,1.,-.1]]*i)
+                   for i in range(4)]
+        keys = [(i,"los",json.dumps(config),True) for i,config in enumerate(configs)]
+        values = _dispatch([Engine(),Engine()],keys,"peak",Counter())
+        self.assertEqual([values[key] for key in keys],configs)
+
     def test_scene_time(self):
         _,window = self.scenario()
         pos,boxes = window(0).at(8000000)
