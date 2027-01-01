@@ -46,6 +46,11 @@ def scene_paths(root, policy):
 
 def check_recording(root, hello):
     paths = scene_paths(root, hello['policy'])
+    if 'base' in hello:
+        key = {'A02':'a2_base','hour':'a3_base','A05':'a5_base'}.get(hello['policy'])
+        if not key or hello['base'] != key:
+            raise ValueError('Unknown base scene')
+        paths['clip'] = root / 'outputs' / key / paths['clip'].name
     if {k: hashlib.sha256(p.read_bytes()).hexdigest() for k,p in paths.items()} != hello['hashes']:
         raise ValueError('Recording or asset checksum mismatch')
     return paths['clip']
@@ -333,8 +338,8 @@ def main():
         tls.load_cert_chain(certs / 'worker.pem', certs / 'worker.key')
         tls.verify_mode = ssl.CERT_REQUIRED
         client, _, host, _ = os.environ['SSH_CONNECTION'].split()
-    elif sys.argv[1:] == ['--local']:
-        root = Path(__file__).resolve().parents[2]
+    elif sys.argv[1:2] == ['--local'] and len(sys.argv) in (2,3):
+        root = Path(sys.argv[2]) if len(sys.argv)==3 else Path(__file__).resolve().parents[2]
         host = client = '127.0.0.1'
         tls = None
     else:

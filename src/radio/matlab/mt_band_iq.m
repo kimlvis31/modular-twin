@@ -1,0 +1,5 @@
+function [tx,rx,h,fs] = mt_band_iq(channel,seed,address,rays)
+% Use exactly the same desired TX reference as a single-frequency capture.
+[tx,~,~,fs] = mt_event_iq(channel,seed,address,[]);
+[rx,h] = mt_band_rx(tx,rays,fs);
+end

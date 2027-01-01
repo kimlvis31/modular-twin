@@ -12,6 +12,86 @@ for reproducing earlier work. Commands run from the repository root.
 .\run.bat --compare-receivers --dwm-channel 5
 ```
 
+## MATLAB execution and reproducibility
+
+The schedule viewer offers **MATLAB engines** for A03 People and the three
+base sites. It defaults to four local sessions. The CLI defaults to one.
+Set --matlab-engines from 1 to 8 for warehouse experiments. An explicit
+choice overrides MT_MATLAB_ENGINES. Multiple engines increase startup time
+and memory usage per concurrent experiment. Start small on shared machines.
+
+~~~powershell
+.\run.bat --warehouse scenarios/warehouse/a03_people.json --schedule a3_base --seconds 10 --sensing adaptive --channel auto --dwm-channel 5 --matlab-engines 4 --journal a3-short.sqlite
+~~~
+
+The controller uses separate MATLAB processes. With multiple sessions it
+requests a single computational thread per engine. Independent packets of
+the same DS-TWR phase are distributed in round-robin order. The controller
+waits for results, restores their order and computes the next transmission
+time only after decoding. Each packet keeps its own payload and noise seeds.
+This path uses the [MATLAB Engine for Python](https://www.mathworks.com/help/matlab/matlab_external/start-the-matlab-engine-for-python.html)
+and [asynchronous calls](https://www.mathworks.com/help/matlab/matlab_external/call-matlab-functions-asynchronously-from-python.html).
+The default CPU path does not require Parallel Computing Toolbox.
+
+For a DWM3001CDK scenario select **GPU receiver FFT** in Simulate or add
+`--uwb-gpu` to the warehouse command. This experimental option uses
+[Parallel Computing Toolbox](https://www.mathworks.com/help/parallel-computing/gpuarray.html)
+on the controller host. Each MATLAB session selects its default GPU.
+The journal records the device names in `runtime.gpu_fft`. A missing GPU
+or license fails the requested run. Clear the checkbox or omit the flag
+to run on CPU. The remote Isaac Sim renderer is independent of this choice.
+
+The GPU computes double-precision FFT correlation for preamble timing.
+Only the correlation window returns to the CPU. Waveform generation, channel
+and noise generation, peak selection, decoding and CRC still use the CPU.
+This path does not invoke GPU Coder or require a compiled MEX file.
+Host transfers and multiple sessions sharing a GPU can offset FFT savings.
+Compare short runs on the target computer before selecting this option for
+long captures. To include the optional CPU/GPU comparison in
+`tests/run_tests.py`, set `MT_TEST_GPU=1` for the test process.
+
+For the experimental **matrix FFT** variant use `--uwb-gpu-batch` in the CLI.
+It implies `--uwb-gpu`. The viewer checkbox continues to use one FFT per
+packet. Without either option the controller uses the CPU.
+
+~~~powershell
+.\run.bat --warehouse scenarios/warehouse/a03_people.json --schedule a3_base --seconds 1 --sensing adaptive --channel auto --dwm-channel 5 --matlab-engines 4 --uwb-gpu-batch --journal a3-gpu-batch.sqlite
+~~~
+
+Within one engine call, up to eight independent ray responses on the same
+channel share a double-precision FFT along the sample dimension. A column
+contains one packet. Absent signals retain their output positions. Single
+packets and variable-length industrial responses use the scalar path.
+The batch never waits for another slot, transmission phase or control step.
+The MAC still resolves grants in time order and may discard speculative
+work after a retry. The controller consumes reports only when their
+availability time has passed. The journal records `runtime.gpu_batch`.
+The summary's `performance.packet_calls.gpu_batches` and `gpu_columns` count
+matrix calls and signals computed, including discarded candidates.
+With eight slots and four engines, each engine handles at most two signals
+per matrix in the base schedules. Compare warm runs with the same engine
+count before enabling this mode.
+
+For single-transmitter schedules the PHY can precompute candidate packets for
+different slots within one decision interval. The MAC still grants slots in
+time order. A changed winner due to retry, priority, or radio occupancy gets a
+new calculation. Only matching time and radio pairs contribute to metrics,
+energy, delivery and control. Extra candidate evaluations can increase cache
+miss counts. Set MT_UWB_BATCH=0 to disable this scheduling optimization.
+Resume requires identical source, settings, engine count, GPU selection and batching mode.
+
+For ray propagation, the project calculates obstruction and reflection paths
+in Python. MATLAB applies the fractional-delay filter at the original delay
+and keeps the full impulse response. Hybrid decoding shares synchronization
+within one received packet. MathWorks generates and decodes the HRP waveform
+and implements the CRC operations. The project implements the channel filter,
+synchronization, equalization and the DS-TWR clock model. Compare status,
+bit errors, packet ordering and integer times exactly. Floating point
+reordering can slightly change continuous values and therefore trace hashes.
+
+In MATLAB, add src/radio/matlab and tests to the path and run
+verify_uwb_paths to compare against full-length convolution.
+
 ## What the profile represents
 
 [Qorvo's DWM3001CDK](https://www.qorvo.com/products/ek/DWM3001CDK)
@@ -206,7 +286,7 @@ the physical accuracy of the simulator.
 
 Use the project's Python 3.12 environment and set `MT_TEST_DIR` to an
 existing scratch directory. These tests create SQLite files in that directory.
-The stress tests use linear physics and geometry. They exercise a 16-case
+The non-engine stress tests use linear physics and scripted radio inputs. They exercise a 16-case
 MAC matrix and inject three SQLite transaction failures in two simulated
 hours. MATLAB and Isaac Sim checks are enabled separately by `--engines`.
 

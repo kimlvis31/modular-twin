@@ -1,6 +1,7 @@
 """Shared medium with pair-local plug-ins, explicit delivery and evaluator-only truth."""
 from collections import Counter, defaultdict
 import itertools
+from time import perf_counter
 import math
 from common.protocol import check, digest
 from evaluation import metrics
@@ -23,11 +24,11 @@ def occupied(attempts):
 
 
 class Pair:
-    def __init__(self, names, specs, policy, cfg, seed, stack):
+    def __init__(self, names, specs, policy, cfg, seed, stack, bodies=None):
         self.names = names
         self.inbox = []
         self.observation = None
-        self.pipeline = Pipeline(names,specs,policy,cfg,seed,stack)
+        self.pipeline = Pipeline(names,specs,policy,cfg,seed,stack,bodies)
 
     def decide(self, context, free):
         now = context["t0_ns"]
@@ -45,18 +46,29 @@ class Network:
     def __init__(self, cfg, specs, policy, seed, scene, stack, measure, channel):
         self.cfg, self.measure, self.channel = cfg, measure, channel
         self.seed, self.policy = seed, policy
-        trucks = sorted(key for key in scene["tracks"] if key.startswith("forklift"))
-        people = sorted(key for key in scene["tracks"] if key.startswith("worker"))
-        self.pairs = {p:Pair(p,specs,policy,cfg,seed,stack) for p in itertools.product(trucks,people)}
+        modules = scene.get("radio_scene",{}).get("modules",{})
+        owners = {key:info["device"] for key,info in modules.items()} or {k:k for k in scene["tracks"]}
+        trucks = sorted(k for k,body in owners.items() if body.startswith("forklift"))
+        people = sorted(k for k,body in owners.items() if body.startswith("worker"))
+        self.pairs = {p:Pair(p,specs,policy,cfg,seed,stack,[owners[k] for k in p])
+                      for p in itertools.product(trucks,people)}
+        # After priority, age and deadlines, group anchors by tag and host.
+        # Rotate through hosts before advancing to the next worker.
+        self.order = {}
+        if len(trucks) > len({owners[k] for k in trucks}):
+            for j,tag in enumerate(sorted(people,key=lambda k:(len(k),k))):
+                for i,anchor in enumerate(trucks):
+                    self.order[anchor,tag] = (j,i)
         self.book = [(p,"bootstrap",0,0,15_000_000,1) for p in self.pairs]
         self.stats = Counter()
-        self.tags = Counter({n:0. for n in sorted(scene["tracks"])})
+        self.tags = Counter({n:0. for n in sorted(owners)})
         self.seen = {}
         self.history = None
         self.grid = {}
         self.last = {}
         self.wait = {}
         self.elapsed = 0
+        self.decision_s = 0.
         self.budget = cfg.get("attempt_budget",cfg["slots"]*min(len(trucks),len(people)))
 
     def remember(self,names,qid,deadline):
@@ -64,27 +76,40 @@ class Network:
         check(key not in self.seen and not (self.history and self.history(*key)),"Duplicate request ID")
         self.seen[key] = deadline
 
-    def rank(self,entry):
+    def rank(self,entry,wait=None,last=None):
+        wait = self.wait if wait is None else wait
+        last = self.last if last is None else last
         pair,qid,retry,deadline,priority = entry
         key = "/".join(pair)
-        return -priority-self.wait.get(key,0),self.last.get(key,-1),deadline,retry,pair,qid
+        return -priority-wait.get(key,0),last.get(key,-1),deadline,retry,self.order.get(pair,pair),qid
 
-    def step(self,ctx,world):
-        k,now,end = ctx["step_id"],ctx["t0_ns"],ctx["t1_ns"]
-        self.elapsed = end
-        self.seen = {key:t for key,t in self.seen.items() if t>now}
-        cfg,e = self.cfg,self.cfg["energy"]
-        counts = self.stats
-        limit = cfg.get("run_attempt_budget")
-        budget = self.budget if not limit else min(self.budget,max(0,limit-counts["attempts"]))
-        mac = cfg.get("mac")
-        waveform = "radio_profile" in cfg
-        ledger = Ledger(cfg,self.tags,now,end) if mac else None
-        if not ledger:
-            for name in self.tags:
-                self.tags[name] += energy(e["volts"],e["idle_ma"],end-now)
-        attempts,decisions = [],[]
-        pending,self.book = self.book,[]
+    def prepare_slots(self,world,slots,now,budget):
+        """Batch independent PHY jobs without committing any future grants.
+
+        A retry or a radio still in use can change the next winner. The live
+        scheduler below remains authoritative for time, endpoints and order.
+        """
+        count = min(self.cfg["slots"],budget)
+        if (count < 2 or self.cfg["mac"].get("parallel_limit",8)!=1
+                or not getattr(self.measure,"batch_slots",False)
+                or len(slots[0]) < count):
+            return {}
+        plan = []
+        for slot,entry in enumerate(sorted(slots[0],key=self.rank)[:count]):
+            pair,_,_,deadline,_ = entry
+            t = now+(slot+1)*1_000_000
+            if t >= deadline:
+                break
+            plan.append(dict(pair=pair,at_ns=t))
+        if len(plan)<2:
+            return {}
+        packets.transmit(self,world,plan,None)
+        return {(a["at_ns"],a["pair"]):a for a in plan}
+
+    def decide(self,ctx,world,budget):
+        started = perf_counter()
+        now,end = ctx["t0_ns"],ctx["t1_ns"]
+        counts,cfg,decisions = self.stats,self.cfg,[]
         truth = world.at(now)[0]
         for names,pair in self.pairs.items():
             out = pair.decide(ctx,min(cfg["slots"],budget))
@@ -103,6 +128,30 @@ class Network:
             decisions.append(d)
             metrics.evaluate(self.grid,names,now,end,d,math.dist(*(truth[n] for n in names)),cfg["threshold_m"])
 
+        self.decision_s += perf_counter()-started
+        return decisions
+
+    def step(self,ctx,world):
+        return packets.drive([self.events(ctx,world)], self.measure)[0]
+
+    def events(self,ctx,world):
+        k,now,end = ctx["step_id"],ctx["t0_ns"],ctx["t1_ns"]
+        self.elapsed = end
+        self.seen = {key:t for key,t in self.seen.items() if t>now}
+        cfg,e = self.cfg,self.cfg["energy"]
+        counts = self.stats
+        limit = cfg.get("run_attempt_budget")
+        budget = self.budget if not limit else min(self.budget,max(0,limit-counts["attempts"]))
+        mac = cfg.get("mac")
+        waveform = "radio_profile" in cfg
+        ledger = Ledger(cfg,self.tags,now,end) if mac else None
+        if not ledger:
+            for name in self.tags:
+                self.tags[name] += energy(e["volts"],e["idle_ma"],end-now)
+        attempts = []
+        pending,self.book = self.book,[]
+        decisions = self.decide(ctx,world,budget)
+
         slots = defaultdict(list)
         busy = Counter()
         for names,qid,retry,earliest,deadline,priority in pending:
@@ -114,10 +163,18 @@ class Network:
                 self.book.append((names,qid,retry,earliest,deadline,priority))
             else:
                 slots[slot].append((names,qid,retry,deadline,priority))
+        # Only the live MAC may consume a result, account for energy or release a report.
+        temporal = getattr(self.measure,"temporal",None)
+        if temporal:
+            temporal.prepare(self,ctx,slots,budget,world.start_s)
+        prepared = (self.prepare_slots(world,slots,now,budget)
+                    if waveform and mac and not cfg.get("rt_events") else {})
         denied = set()
         for slot in range(cfg["slots"]):
             start = now+(slot+1)*1_000_000
             used,active = set(),[]
+            if temporal and hasattr(temporal,"ready"):
+                temporal.ready(self,k,slots,slot,start,budget-len(attempts),busy)
             for entry in sorted(slots[slot],key=self.rank):
                 names,qid,retry,deadline,priority = entry
                 if start>=deadline:
@@ -152,7 +209,13 @@ class Network:
             if not active:
                 continue
             if waveform:
-                packets.transmit(self,world,active,start)
+                ready = (temporal.resolve(k,start,active[0]["pair"]) if temporal
+                         else prepared.get((start,active[0]["pair"])))
+                if ready is None:
+                    yield from packets.events(self,world,active,start)
+                else:
+                    active[0].update(ready)
+                    packets.account(counts,active[0])
             else:
                 self.simple(world,active,start)
             offered = []
@@ -176,17 +239,20 @@ class Network:
                         counts["sq_error"] += err**2
                 if item["status"]!="ok":
                     item["reading_m"] = None
-                    if item["retry"]<cfg["retries"] and slot+1<cfg["slots"]:
+                    if cfg.get("reception_model")!="ideal" and item["retry"]<cfg["retries"] and slot+1<cfg["slots"]:
                         counts["requeued"] += 1
                         slots[slot+1].append((names,item["request_id"],item["retry"]+1,
                                               item["deadline"],item["priority"]))
+                if "reception_model" in cfg:
+                    item["measurement_valid"] = item["status"]=="ok"
                 if "failure" in item:
                     counts["failure_"+item["failure"]] += 1
                 if item["status"]=="ok":
                     counts["success/"+"/".join(names)] += 1
                 counts[item["status"]] += 1
                 counts["attempts"] += 1
-                counts["blocked"] += bool(item["obstacles"])
+                counts["blocked"] += (item["channel"]=="nlos" if cfg.get("rt_events")
+                                      else bool(item["obstacles"]))
                 counts["retries"] += int(item["retry"]>0)
                 frames = len(item["legs"]) if waveform else 1 if failed else 3
                 frame = item["legs"][0]["air_ns"] if waveform else item["frame_ns"]
@@ -216,13 +282,15 @@ class Network:
             self.wait[key] = self.wait.get(key,0)+1
         for item in attempts:
             self.wait.pop("/".join(item["pair"]),None)
+        if temporal:
+            temporal.finish(k)
         result = dict(decisions=decisions,attempts=attempts)
         if ledger:
             result["devices"] = ledger.finish(self.tags)
         return result
 
     def simple(self,world,active,start):
-        """Geometry and legacy single-estimate profiles."""
+        """Single-estimate MATLAB profiles."""
         cfg = self.cfg
         mac = cfg.get("mac")
         points,boxes = world.at(start)
@@ -291,12 +359,17 @@ class Network:
 
     def summary(self):
         s = self.stats
-        return dict(**{key:s[key] for key in ("attempts","ok","collision","lost","overrun","blocked","below_threshold",
+        reception = {}
+        if "reception_model" in self.cfg:
+            reception = dict(reception_model=self.cfg["reception_model"],unavailable=s["unavailable"],
+                             crc_checked=s["crc_checked"],crc_passed=s["crc_passed"])
+        phy = device.diagnostics(s)
+        return dict(**reception,**{key:s[key] for key in ("attempts","ok","collision","lost","overrun","blocked","below_threshold",
                                              "retries","budget_denied","busy","expired","rejected","delivered",
                                              "occupied_ns","offered_ns")},
                     failure_reasons={k[8:]:v for k,v in s.items() if k.startswith("failure_")},
                     attempt_budget=self.budget,run_attempt_budget=self.cfg.get("run_attempt_budget"),
-                    phy=device.diagnostics(s),service=self.service(),
+                    phy=phy,service=self.service(),
                     pending_reports=sum(len(p.inbox) for p in self.pairs.values()),
                     pending_requests=len(self.book),
                     mae_m=s["abs_error"]/s["ok"] if s["ok"] else None,

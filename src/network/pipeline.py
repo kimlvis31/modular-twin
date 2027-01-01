@@ -47,7 +47,7 @@ def timing(cfg):
 
 
 class Pipeline:
-    def __init__(self,names,specs,policy,cfg,seed,stack):
+    def __init__(self,names,specs,policy,cfg,seed,stack,bodies=None):
         self.names = names
         self.graph = cfg.get("graph",DEFAULT)
         self.nodes = {}
@@ -58,7 +58,7 @@ class Pipeline:
             if hasattr(obj,"close"):
                 stack.callback(obj.close)
             if hasattr(obj,"start"):
-                obj.start(dict(radios=list(names),bodies=list(names),threshold_m=cfg["threshold_m"],
+                obj.start(dict(radios=list(names),bodies=list(bodies or names),threshold_m=cfg["threshold_m"],
                                timing=deepcopy(self.timing),policy=policy),
                           int(digest([names,node,seed])[:8],16))
 

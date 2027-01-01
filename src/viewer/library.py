@@ -19,11 +19,37 @@ FORMATS = {'.mtr': 'Recorded run', '.sqlite': 'SQLite', '.sqlite3': 'SQLite', '.
 
 
 def entries(root):
-    for path in sorted(root.rglob('*')):
+    from environments.warehouse.base import SITES, ORIGINAL
+    replaced = {root/ORIGINAL[site] for key,site in SITES.items() if (root/key/'schedule.json').is_file()}
+    if root/'a03_people/COL' in replaced:
+        replaced.update({root/'a03_people/CTD',root/'a03_hour'})
+    for path in sorted(root.rglob('*'), key=lambda p:(p.name=='schedule.json', p)):
         if path.name == 'schedule.json' and (path.parent / 'provenance.json').is_file():
-            yield path, 'Warehouse schedule', path.parent.relative_to(root).as_posix()
+            if path.parent in replaced:
+                continue
+            if path.parent.name in SITES:
+                if not (path.parent/'run.sqlite').exists():
+                    yield path, 'Warehouse schedule', path.parent.name
+                continue
+            yield path, 'Warehouse schedule', 'Motion only   /   ' + path.parent.relative_to(root).as_posix()
         elif path.suffix.lower() in FORMATS and path.is_file():
-            yield path, FORMATS[path.suffix.lower()], path.relative_to(root).as_posix()
+            name = path.relative_to(root).as_posix()
+            base = path.name == 'run.sqlite' and path.parent.name in SITES
+            if base:
+                name = path.parent.name
+            if path.suffix.lower() != '.mtr':
+                from contextlib import closing
+                from storage.journal import read_db
+                try:
+                    with closing(read_db(path)) as db:
+                        ready = db.execute('SELECT summary IS NOT NULL FROM run').fetchone()
+                        if not ready or db.execute('SELECT 1 FROM steps LIMIT 1').fetchone() is None:
+                            continue
+                        if not ready[0] and not base:
+                            name = 'Partial   /   ' + name
+                except sqlite3.Error:
+                    continue
+            yield path, FORMATS[path.suffix.lower()], name
 
 
 def open_record(path):
@@ -35,8 +61,32 @@ def open_record(path):
     if path.suffix.lower() == '.mtr':
         from viewer.studio import load_record
         return Viewer(load_record(path))
-    from storage.journal import replay
-    return Viewer(replay(path))
+    from storage.journal import recording
+    data = recording(path)
+    try:
+        if 'schedule' in data['scene']:
+            from common.protocol import check, digest
+            from environments.warehouse.people import schedule_folder, schedule_path
+            from environments.warehouse.hour_export import load_hour
+            from viewer.hour_view import HourViewer
+            schedule = data['scene']['schedule']
+            expected = data['scene']['schedule_hash']
+            check(digest(schedule) == expected, "Damaged warehouse schedule")
+            key = data['config'].get('schedule_id')
+            folder = schedule_path(key) if key else schedule_folder(schedule['storage'])
+            try:
+                if digest(load_hour(folder)) != expected:
+                    folder = None
+            except (ValueError, KeyError, OSError, TypeError):
+                folder = None
+            if data["config"].get("interactive"):
+                from storage.executed import executed
+                schedule = executed(data["frames"].db,data["scene"],data["config"],len(data["frames"]))
+            return HourViewer(schedule, folder, data)
+        return Viewer(data)
+    except BaseException:
+        data['frames'].close()
+        raise
 
 
 STYLE = """
@@ -225,7 +275,7 @@ class MainWindow(QWidget):
         label.setObjectName('section')
         line.addWidget(label)
         self.records = Selector(self.refresh_records)
-        self.records.setMinimumWidth(300)
+        self.records.setMinimumWidth(355)
         self.records.setAccessibleName('Local replay recording')
         self.records.activated.connect(self.select_record)
         line.addWidget(self.records)
@@ -325,6 +375,7 @@ class MainWindow(QWidget):
         if name == 'Simulate' and not self.simulation:
             from viewer.simulate import Simulation
             self.simulation = Simulation(self.root)
+            self.simulation.target = lambda:self.targets[self.target_name]
             self.simulation.open_requested.connect(self.load)
             self.pages.addWidget(self.simulation)
         if name == 'Replay':

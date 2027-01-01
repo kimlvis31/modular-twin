@@ -23,27 +23,78 @@ restarts the renderer only when the visible Ground Truth uses Isaac Sim.
 
 ### Simulate
 
-Select a warehouse scenario, sensing mode and radio backend. The controller
+Select a warehouse scenario, sensing mode and MATLAB profile. The controller
 lists compatible installed modules per graph role using the input and output
 ports in `modules/*/metadata.json`. **Reload modules** reloads the scenario
 defaults and available modules. **Run simulation** runs the warehouse model
-in a separate process with local linear physics. Scenarios with a waveform
-profile require MATLAB. The current distribution includes one baseline for
+in a separate process with local linear physics. UWB simulation requires MATLAB. The current distribution includes one baseline for
 each role. The scenario source file is unchanged.
 
-The controller saves a new local `.mtr` under `outputs/`. Choose **Open in
-Replay** to inspect the recorded samples. The Isaac Sim target setting applies
-to USD playback. MTR and SQLite replay display the recorded data, including
-any images captured by the original run.
+New warehouse simulations write every accepted step to a local SQLite
+journal under `outputs/`. Choose **Open in Replay** after completion.
+Use `--journal PATH.sqlite` or `--record PATH.sqlite` to choose the file on
+the command line. A requested `.mtr` is a separate, potentially sampled
+export. Interrupted journals keep their checkpoints for `--resume` with
+the same settings and code. The desktop opens completed runs.
+
+#### Base site schedules
+
+Select a2_base, a3_base (COL) or a5_base for a 3600-second schedule with
+four forklifts and 50 workers. Added actors follow deterministic patrols.
+The schedule is kinematic. Isaac Sim renders the USD timeline during replay.
+Each forklift has four anchors arranged clockwise from the front left on a
+0.90 m square at 2.10 m above the floor. Each worker has one tag. The 800
+possible links share eight slots per 100 ms. These three base schedules require
+the [dedicated Sionna RT environment](rt-capture.md). The MAC calls the channel
+solver at confirmed packet timestamps, including retries and replies. The
+controller rate sets decision boundaries only. A missing range is a valid
+outcome. The viewer shows the full timeline for a partial schedule and
+only displays sensor records through the last committed interval.
+
+To generate these schedules in a fresh checkout with the source datasets
+and USD assets, run the environments.warehouse.base module with src on
+PYTHONPATH. Existing output directories are protected. Building the schedule
+does not start MATLAB. Select a schedule in Simulate to record UWB.
+
+#### A03 People with UWB
+
+1. In **Simulate**, select **A03 People** and **COL** or **CTD** for
+   the original eight-worker scenario. Four anchors per forklift give
+   128 possible pairs. The controller can rebuild missing source schedules.
+2. Select **Start** and **Duration** in seconds. For a quick check use
+   start 2444, duration 1, adaptive sensing and MATLAB UWB channel 5.
+   Radio state initializes at the start of the selected interval.
+3. Choose DWM3001CDK channel 5 or 9 and the [MATLAB engine count](dwm3001cdk.md#matlab-execution-and-reproducibility).
+   The original eight-worker profile uses a floor reflection plane and serialized
+   radio slots. The metal panel belongs to the single-pair demonstration.
+4. Choose the modules, run the simulation and open its SQLite result.
+   The recording includes the schedule, motion samples, ranging attempts,
+   received reports, decision inputs and module results. Movement follows
+   the schedule at 60 Hz. P3 controls sensing. It does not steer the trucks.
+   The range-only P1 baseline cannot place a worker on the map.
+
+```powershell
+.\run.bat --warehouse scenarios/warehouse/a03_people.json --storage COL --start-s 2444 --seconds 1 --sensing adaptive --radio matlab --channel auto --dwm-channel 5 --journal people.sqlite
+.\run.bat --replay people.sqlite
+```
+
+The People replay clock uses the original warehouse time. The slider is
+limited to the run interval. The sensor clock starts at zero. At the end
+of the interval the last committed decision remains visible. The embedded
+schedule supports Simple playback without the source files. Isaac Sim
+requires the matching local `outputs/a03_people/<policy>/` schedule, USD
+clip and referenced assets. Neither view reruns the radio backend.
 
 ### Replay
 
 The recording selector in the second bar reads the local `outputs/` folder.
 **Browse** opens a saved `schedule.json`, an MTR archive or a completed
-SQLite journal (first 2,400 windows). Use Play/Pause, Stop, playback speed
+SQLite journal. The default viewer reads the selected step on demand across the full run. Use Play/Pause, Stop, playback speed
 and the scrubber in the timeline. The right side shows elapsed and total time.
 
-The replay toolbar toggles four resizable columns independently. The clock and playback
+The replay toolbar toggles four panels independently. Ground Truth sits
+above Perceived in one resizable column. A single visible view uses the full
+height. Log and Sensors have independent columns. The clock and playback
 controls stay available when panels are hidden.
 
 - **Ground Truth** displays the simulated state. For a schedule the upper-right
@@ -63,7 +114,12 @@ controls stay available when panels are hidden.
 - **Log** shows the work orders and their status. For experiments it also
   contains totals across the entire run.
 - **Sensors** groups field/value rows by device pair. It shows the UWB inputs of the selected condition at the current
-  decision boundary across all device pairs. The times are simulation
+  decision boundary. Select a physical object, then a mounted module.
+  The dropdown follows the recorded module inventory. The current model
+  uses four anchors per forklift in scheduled simulations and one tag per worker. Selecting
+  either endpoint shows the same link report. All objects restores the
+  complete list. These are simulated server inputs without serial-port I/O.
+  The times are simulation
   nanoseconds from run start, independent of the warehouse time offset.
   Measured, completed and available describe the observation. Read is the
   boundary at which the controller consumed the ID. Age is the elapsed time
@@ -294,7 +350,7 @@ Run setup after updating to install PySide6 Essentials in the project environmen
 .\run.bat --replay a03.mtr
 ```
 
-The first command saves a new recording, closes workers and opens the Qt viewer.
+The first command saves a SQLite run and a camera MTR export, closes workers and opens the Qt viewer.
 The second opens a recording directly without a browser, simulator or datasets.
 The gzip JSON file (`mt.replay.v1`) contains evaluation truth. Keep it local.
 

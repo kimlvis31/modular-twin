@@ -62,6 +62,110 @@ class Stability(unittest.TestCase):
             return Window(scene,rows,0)
         return net,window
 
+    def test_slot_batch_isolation(self):
+        # Packet order may change across slots. Failures depend on packet seeds,
+        # never on the order in which the receiver happens to be called.
+        def simulate(batch, retry):
+            net,window = self.scenario(people=2)
+            net.cfg["mac"]["parallel_limit"] = 1
+            net.measure.batch_slots = batch
+            if retry:
+                pair,qid,n,t,deadline,_ = net.book[0]
+                net.book[0] = pair,qid,n,t,deadline,10
+            fail = packets.stream(net.seed,A,1_000_000,"payload") if retry else -1
+            groups = []
+            def receive(jobs):
+                groups.append(len(jobs))
+                return [dict(status="crc" if opts["payload_seed"]==fail else "ok",
+                             air_ns=packets.AIR,tof_ns=13.) for _,_,opts in jobs]
+            net.measure.packets = receive
+            rows = [net.step(context(k),window(k)) for k in range(4)]
+            return rows,net.summary(),groups
+        for retry in (False,True):
+            serial = simulate(False,retry)
+            grouped = simulate(True,retry)
+            self.assertEqual(serial[:2],grouped[:2])
+            self.assertIn(2,grouped[2])
+            attempts = grouped[0][0]["attempts"]
+            self.assertEqual([a["pair"] for a in attempts],[A,A if retry else B])
+            self.assertEqual(attempts[-1]["retry"],int(retry))
+            if retry:
+                self.assertEqual([leg["name"] for leg in attempts[0]["legs"]],["poll"])
+                self.assertEqual(attempts[-1]["legs"][0]["tx_ns"],2_000_000)
+                self.assertNotEqual(attempts[0]["legs"][0]["noise_seed"],
+                                    attempts[-1]["legs"][0]["noise_seed"])
+            delivered = {}
+            for k,row in enumerate(grouped[0]):
+                for decision in row["decisions"]:
+                    for oid in decision["received"]:
+                        self.assertLessEqual(delivered.pop(oid),context(k)["t0_ns"])
+                for a in row["attempts"]:
+                    if "report" in a:
+                        r = a["report"]
+                        self.assertEqual(r["available_ns"],a["completed_ns"]+5_000_000)
+                        delivered[r["obs_id"]] = r["available_ns"]
+
+    @unittest.skipUnless(os.environ.get("MT_TEST_GPU")=="1","set MT_TEST_GPU=1 on a MATLAB GPU host")
+    def test_gpu_retry_timing(self):
+        from radio.ranging import ranging
+        from types import SimpleNamespace
+
+        def run(batch):
+            net,window = self.scenario(people=2)
+            dwm = settings(DEFAULT.with_name("dwm3001cdk.json"))
+            for field in ("device","radio_profile","propagation","mac","energy"):
+                net.cfg[field] = dwm[field]
+            net.cfg["mac"]["parallel_limit"] = 1
+            net.cfg["propagation"].update(planes=[],shadow_db=0)
+            pair,qid,n,t,deadline,_ = net.book[0]
+            net.book[0] = pair,qid,n,t,deadline,10
+            fail = packets.stream(net.seed,A,1_000_000,"payload")
+            with ranging("matlab","auto","peak",1,gpu_batch=batch) as m:
+                def receive(jobs):
+                    # Corrupt only the first poll. The next slot must discard B's prepared result.
+                    return m.packets([(d,ch,dict(o,inject_bad_crc=o["payload_seed"]==fail))
+                                      for d,ch,o in jobs])
+                net.measure = SimpleNamespace(batch_slots=batch,packets=receive)
+                first = net.step(context(0),window(0))
+                second = net.step(context(1),window(1))
+                if batch:
+                    self.assertGreater(m.calls["gpu_batches"],0)
+            missed,retry = first["attempts"]
+            self.assertEqual((missed["failure"],len(missed["legs"])),("crc",1))
+            self.assertEqual((retry["pair"],retry["retry"],retry["status"]),(A,1,"ok"))
+            self.assertEqual(retry["at_ns"],2_000_000)
+            report = retry["report"]
+            self.assertEqual(report["available_ns"],retry["completed_ns"]+5_000_000)
+            self.assertTrue(all(not d["received"] for d in first["decisions"]))
+            self.assertEqual([oid for d in second["decisions"] for oid in d["received"]],[report["obs_id"]])
+            return ([(l["name"],l["tx_ns"],l.get("rx_ns"),l["status"],l["noise_seed"])
+                     for a in first["attempts"] for l in a["legs"]],
+                    report["available_ns"],first["devices"],second["decisions"])
+
+        self.assertEqual(run(False),run(True))
+
+    def test_matlab_dispatch(self):
+        from radio.ranging import _dispatch
+        from concurrent.futures import Future
+        class Engine:
+            def result(self,data,background):
+                if not background:
+                    return data
+                reply=Future()
+                reply.set_result(data)
+                return reply
+            def mt_batch(self,rows,receiver,background=False):
+                return self.result(json.dumps([row["settings"] for row in json.loads(rows)]),background)
+            def mt_dwm(self,d,model,receiver,settings,background=False):
+                return self.result(settings,background)
+        keys = [(i,"los",str(i),True) for i in range(7)]
+        for count in (1,2,4,8):
+            for size in (0,1,2,5,7):
+                calls = Counter()
+                values = _dispatch([Engine() for _ in range(count)],keys[:size],"peak",calls)
+                self.assertEqual([values[k] for k in keys[:size]],list(map(str,range(size))))
+                self.assertEqual(calls["engine_calls"],min(count,size))
+
     def test_scene_time(self):
         _,window = self.scenario()
         pos,boxes = window(0).at(8000000)
@@ -238,7 +342,7 @@ class Stability(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     settings(BETA)
         with self.assertRaises(ValueError):
-            experiment(settings(BETA),arguments(["--warehouse"]))
+            experiment(settings(BETA),arguments(["--warehouse","--channel","ideal"]))
 
     @unittest.skipUnless(os.environ.get("MT_TEST_ENGINES")=="1","use --engines")
     def test_receiver(self):

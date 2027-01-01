@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
 
 from environments.warehouse.routes import Timeline
 from viewer.library import MediaButton
-from viewer.perceived import PanelControls, PerceivedMap
+from viewer.perceived import ViewColumn, PanelControls, PerceivedMap
 from viewer.sensors import Sensors
 
 STYLE = """
@@ -226,7 +226,9 @@ class Viewer(QWidget):
         self.resize(min(1280,area.width()-32),min(840,area.height()-56))
         self.data = data
         self.frames = data["frames"]
-        self.times = [f["t"] for f in self.frames]
+        self.journal = hasattr(self.frames,"history")
+        self.times = ([data["config"]["start_s"] + k/data["config"]["rate_hz"]
+                       for k in range(len(self.frames))] if self.journal else [f["t"] for f in self.frames])
         self.timeline = Timeline(data["scene"])
         self.events = data["scene"]["events"]
         self.runs = data["summary"]["runs"]
@@ -256,7 +258,8 @@ class Viewer(QWidget):
         center.setChildrenCollapsible(False)
         center.setHandleWidth(7)
         body.addWidget(center,1)
-        left = card(center,3)
+        self.views = ViewColumn(center)
+        left = card(self.views,3)
         self.flat = QPushButton("2D map")
         self.render = QPushButton("Isaac Sim")
         self.zoom = QPushButton("Zoom to truck")
@@ -265,14 +268,13 @@ class Viewer(QWidget):
             btn.setCheckable(True)
         self.flat.setChecked(True)
         self.video = False
-        self.has_camera = any(f.get("jpeg") for f in self.frames)
+        self.has_camera = not self.journal and any(f.get("jpeg") for f in self.frames)
         self.render.setToolTip("Forklift 1 tracking camera" if self.has_camera else "This run has no camera footage")
         self.flat.clicked.connect(lambda: self.select_view(False))
         self.render.clicked.connect(lambda: self.select_view(True))
         self.zoom.clicked.connect(self.refresh)
         self.whole.clicked.connect(self.scope)
-        row(left,self.flat,self.render,None)
-        row(left,self.zoom,self.whole,None)
+        row(left,self.flat,self.render,None,self.zoom,self.whole)
         self.viewport = Viewport(data)
         left.addWidget(self.viewport,1)
         self.perceived = PerceivedMap(97.9,68.2,grid=data['scene']['grid'],
@@ -291,7 +293,12 @@ class Viewer(QWidget):
         self.caption = label("","muted")
         self.caption.setWordWrap(True)
         left.addWidget(self.caption)
-        right = card(center,2)
+        perception = card(self.views,2)
+        info = QHBoxLayout()
+        perception.addLayout(info)
+        info.addWidget(self.perceived, 1)
+        right = QVBoxLayout()
+        info.addLayout(right)
         self.risk = label("","head")
         self.freshness = label("","muted")
         row(right,label("Perceived","head"),None,self.risk)
@@ -299,7 +306,6 @@ class Viewer(QWidget):
         for d in self.frames[0]["results"][self.condition.currentData()]["decisions"]:
             self.pair.addItem("   ↔   ".join(map(actor,d["pair"])))
         right.addWidget(self.pair)
-        right.addWidget(self.perceived, 1)
         self.metrics = [label('', 'value') for _ in range(4)]
         row(right,label('Latest range','muted'),None,self.metrics[0])
         right.addWidget(self.freshness)
@@ -340,8 +346,8 @@ class Viewer(QWidget):
         self.orders.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
         self.orders.horizontalHeader().setStretchLastSection(True)
         center.addWidget(self.sensors)
-        center.setSizes([540,420,390,360])
-        self.controls.bind(left.parentWidget(), right.parentWidget(), bottom.parentWidget(), self.sensors)
+        center.setSizes([710,430,360])
+        self.views.bind(self.controls, left.parentWidget(), perception.parentWidget(), bottom.parentWidget(), self.sensors)
         row(body,self.play,self.stop,self.speed,self.slider,self.time).setStretch(3,1)
         self.condition.currentIndexChanged.connect(self.change_series)
         self.pair.currentIndexChanged.connect(self.change_series)
@@ -351,7 +357,7 @@ class Viewer(QWidget):
         key = self.condition.currentData()
         n = self.pair.currentIndex()
         self.stats.selectRow(self.condition.currentIndex())
-        self.series = [f["results"][key]["decisions"][n]["range_m"] for f in self.frames]
+        self.series = [] if self.journal else [f["results"][key]["decisions"][n]["range_m"] for f in self.frames]
         self.refresh()
 
     def select_view(self, video):
@@ -456,10 +462,11 @@ class Viewer(QWidget):
         self.risk.setText({None:"Planned","high":"High risk","medium":"Caution","low":"Low risk"}.get(risk,"Unknown"))
         self.risk.setStyleSheet("color:"+("#b83825" if risk=="high" else "#007961"))
         # Never expose measurements from later replay frames in the perceived panel.
-        self.history.values = [] if full else self.series[:index+1]
+        self.history.values = [] if full else (
+            self.frames.history(key,decision["pair"],index) if self.journal else self.series[:index+1])
         self.history.maximum = max([1]+[v for v in self.history.values if v is not None])
         self.scale.setText("" if full else f"0 – {self.history.maximum:.1f} m")
-        self.history.index = None if full else index
+        self.history.index = None if full else len(self.history.values)-1
         self.history.update()
         done = 0
         for i,e in enumerate(self.events):
@@ -467,6 +474,12 @@ class Viewer(QWidget):
             done += stage==4
             self.orders.item(i,7).setText(("Scheduled","Waiting","Approaching","In transit","Delivered")[stage])
         self.status.setText(f"{done} / {len(self.events)} delivered")
+
+    def closeEvent(self, event):
+        self.timer.stop()
+        if self.journal:
+            self.frames.close()
+        super().closeEvent(event)
 
     def edit(self):
         self.pause()

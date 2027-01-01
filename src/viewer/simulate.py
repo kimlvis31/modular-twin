@@ -1,18 +1,23 @@
 """Native warehouse experiment builder using the controller's registered modules."""
+from contextlib import closing
 from datetime import datetime
+import sqlite3
+import zlib
 import json
 from pathlib import Path
 import sys
 from uuid import uuid4
 
 from PySide6.QtCore import QProcess, Qt, Signal
-from PySide6.QtWidgets import (QComboBox, QFormLayout, QFrame, QHBoxLayout, QLabel,
-                               QProgressBar, QPushButton, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QSpinBox, QFormLayout, QFrame, QHBoxLayout, QLabel,
+                               QProgressBar, QPushButton, QScrollArea, QVBoxLayout, QWidget)
 
 from controller.experiment import DEFAULT, settings
+from radio.rt_options import DEFAULTS, DIFFRACTION_OPTIONS, NUMBERS, SWITCHES, flag
 from core.registry import discover
 from network.pipeline import resolve
 from viewer.studio import options
+from radio.device import BANDWIDTH, DEFAULT_SUBBANDS, FREQUENCY_MODELS, MAX_SUBBANDS
 
 ROOT = Path(__file__).resolve().parents[2]
 STYLE = """
@@ -21,7 +26,9 @@ QFrame#panel {background:white; border:1px solid #d1dfe3; border-radius:10px;}
 QLabel#section {color:#0b7667; font:bold 13px "Segoe UI";}
 QLabel#title {font:bold 21px "Segoe UI";}
 QLabel#muted {color:#536f7a;}
-QComboBox, QPushButton {background:#f8fbfc; border:1px solid #bed2d8; padding:8px 12px; border-radius:5px;}
+QCheckBox:disabled {color:#829399;}
+QComboBox, QSpinBox, QPushButton {background:#f8fbfc; border:1px solid #bed2d8; padding:8px 12px; border-radius:5px;}
+QComboBox, QSpinBox {padding:5px 12px;}
 QPushButton:hover, QComboBox:hover {border-color:#128976;}
 QPushButton#run {background:#087965; color:white; border-color:#087965; font-weight:bold; padding:10px 24px;}
 QPushButton:disabled, QPushButton#run:disabled {background:#e6eeef;color:#78949d;border-color:#cedeeb;}
@@ -46,6 +53,55 @@ def panel():
     return widget, layout
 
 
+def resume_arguments(path):
+    """Reconstruct the standard viewer profile. Never run a command or host from SQLite."""
+    from common.protocol import check, digest
+    from storage.journal import read_db, read_header
+    from environments.warehouse.base import SITES
+    with closing(read_db(path)) as db:
+        header,summary = read_header(db)
+    m = header["manifest"]
+    cfg = m["config"]
+    check(summary is None,"Run already completed")
+    check(m.get("execution",{}).get("mode")=="interactive" and m["physics"]=="isaac"
+          and cfg["interactive"].get("checkpoint")==1,"Select a resumable Interactive recording")
+    check(header["manifest_id"]=="m"+digest(m) and m["scene_hash"]==digest(header["scene"]),
+          "Interactive manifest mismatch")
+    args = ["--interactive","--resume","--physics","isaac","--journal",str(path.resolve()),
+            "--warehouse",str(DEFAULT.with_name("a03_people.json"))]
+    rt = cfg["rt_events"]
+    plan = rt["frequency_plan"]
+    for option,value,choices in (
+            ("schedule",cfg["schedule_id"],SITES),
+            ("sensing",cfg["policies"][0],("fixed","adaptive")),
+            ("actuation",cfg["interactive"]["policy"],("risk","observe")),
+            ("receiver",m["receiver"],("early","adaptive","peak")),
+            ("reception-model",cfg["reception_model"],("ideal","realistic")),
+            ("frequency-model",plan["model"],FREQUENCY_MODELS),
+            ("dwm-channel",cfg["device"]["channel"],(5,9))):
+        check(value in choices,"Invalid Interactive profile")
+        args.extend(["--"+option,str(value)])
+    args.extend(["--start-s",str(int(cfg["start_s"])),"--seconds",str(int(cfg["seconds"]))])
+    if plan["model"]=="subband":
+        args.extend(["--subbands",str(len(plan["frequencies_hz"]))])
+    resolve(cfg["modules"],cfg.get("graph"))
+    for role,key in cfg["modules"].items():
+        args.append(f"--assign={role}={key}")
+    for key,default in DEFAULTS.items():
+        if rt[key]!=default:
+            if key in SWITCHES:
+                args.append(flag(key,enabled=rt[key]))
+            else:
+                args.extend([flag(key),str(int(rt[key]))])
+    if m["execution"]["serial"]:
+        args.append("--serial")
+    if m["runtime"].get("gpu_batch"):
+        args.append("--uwb-gpu-batch")
+    elif m["runtime"].get("gpu_fft"):
+        args.append("--uwb-gpu")
+    return args
+
+
 class Simulation(QWidget):
     open_requested = Signal(object)
 
@@ -55,10 +111,14 @@ class Simulation(QWidget):
         self.root = root
         self.path = self.config = None
         self.choices = {}
+        self.durations = {}
         self.cancelling = False
         self.process = QProcess(self)
         self.process.setWorkingDirectory(str(ROOT))
         self.process.finished.connect(self.finished)
+        self.process.readyReadStandardOutput.connect(self.progress)
+        self.output = bytearray()
+        self.fragment = b''
         self.process.errorOccurred.connect(self.process_error)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(28,20,28,22)
@@ -66,6 +126,13 @@ class Simulation(QWidget):
         header = QHBoxLayout()
         header.addWidget(label('Warehouse simulation','title'))
         header.addStretch()
+        self.open_input = QPushButton("Open Batch SQLite")
+        self.open_input.clicked.connect(self.choose_input)
+        header.addWidget(self.open_input)
+        self.resume_run = QPushButton("Resume Interactive")
+        self.resume_run.setToolTip("Continue a partial Interactive SQLite run on the selected Isaac Sim host")
+        self.resume_run.clicked.connect(self.resume_interactive)
+        header.addWidget(self.resume_run)
         self.reload = QPushButton('Reload modules')
         self.reload.clicked.connect(self.populate)
         header.addWidget(self.reload)
@@ -77,32 +144,154 @@ class Simulation(QWidget):
         cards.addWidget(self.parameters,4)
         left.addWidget(label('EXPERIMENT','section'))
         fields = QFormLayout()
-        fields.setVerticalSpacing(16)
+        fields.setVerticalSpacing(7)
         fields.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         self.scenario = QComboBox()
+        from environments.warehouse.base import SITES
+        for key in SITES:
+            if (ROOT/'outputs'/key/'schedule.json').is_file():
+                self.scenario.addItem(key, str(DEFAULT.with_name('a03_people.json')))
         for path in sorted(DEFAULT.parent.glob('*.json')):
-            self.scenario.addItem(path.stem, str(path))
-        self.scenario.setCurrentText(DEFAULT.stem)
+            self.scenario.addItem("A03 People" if path.stem=="a03_people" else path.stem, str(path))
+        self.scenario.setCurrentIndex(self.scenario.findData(str(DEFAULT)))
+        self.fields = fields
         fields.addRow('Scenario', self.scenario)
+        self.target = lambda:None
+        self.mode = QComboBox()
+        self.mode.addItem("Batch","batch")
+        self.mode.addItem("Interactive","interactive")
+        fields.addRow("Mode",self.mode)
+        self.actuation = QComboBox()
+        self.actuation.addItem("Brake on high risk","risk")
+        self.actuation.addItem("Observe only","observe")
+        self.actuation.setToolTip("Kinematic route following. A valid high-risk signal slows the vehicle from the next control boundary.")
+        fields.addRow("Vehicle control",self.actuation)
         self.sensing = QComboBox()
         for value, key in [('Fixed and adaptive','both'),('Fixed','fixed'),('Adaptive','adaptive')]:
             self.sensing.addItem(value,key)
         fields.addRow('Sensing',self.sensing)
+        self.reception = QComboBox()
+        self.reception.addItem("Ideal","ideal")
+        self.reception.addItem("Realistic","realistic")
+        self.reception.setToolTip("Both models check CRC. Ideal preserves the TX schedule on failure. Fixed Ideal traces the full interval first.")
+        fields.addRow("Reception",self.reception)
+        self.condition = QComboBox()
+        fields.addRow("Recorded traffic",self.condition)
+        self.parallel = QComboBox()
+        self.parallel.addItem("Confirmed parallel","confirmed")
+        self.parallel.addItem("Sequential","serial")
+        self.parallel.addItem("Predict grants","forecast")
+        self.parallel.setToolTip("Prediction can discard unused work. Only available for Realistic.")
+        fields.addRow("Execution",self.parallel)
         self.radio = QComboBox()
-        fields.addRow('Radio',self.radio)
+        self.frequency_model = QComboBox()
+        for key, name in FREQUENCY_MODELS.items():
+            self.frequency_model.addItem(name,key)
+        self.frequency_model.setToolTip("Center and nominal carrier coincide on DWM3001CDK channels 5 and 9.")
+        self.subbands = QSpinBox()
+        self.subbands.setRange(1,MAX_SUBBANDS)
+        self.subbands.setValue(DEFAULT_SUBBANDS)
+        self.subbands.setToolTip("Each interval requires a separate trace at the same transmission time.")
+        self.rt_workers = QSpinBox()
+        self.rt_workers.setRange(1,4)
+        self.rt_workers.setValue(2)
+        self.rt_workers.setToolTip("Independent timestamp partitions on the local GPU. Each worker owns a scene.")
+        fields.addRow("RT workers",self.rt_workers)
+        self.engines = QSpinBox()
+        self.engines.setRange(1,8)
+        self.engines.setValue(4)
+        self.engines.setToolTip('Fixed Ideal supports four parallel CPU sessions. Use fewer to reduce memory use.')
+        fields.addRow('MATLAB engines',self.engines)
+        self.gpu_fft = QCheckBox('GPU receiver FFT')
+        self.gpu_fft.setToolTip('Experimental. Requires local MATLAB Parallel Computing Toolbox. Speed depends on hardware.')
+        fields.addRow('Acceleration',self.gpu_fft)
+        self.storage = QComboBox()
+        self.storage.addItems(["COL", "CTD"])
+        fields.addRow("Storage",self.storage)
+        self.start_s = QSpinBox()
+        self.seconds = QSpinBox()
+        for box, caption, minimum in ((self.start_s,"Start",0),(self.seconds,"Duration",1)):
+            box.setRange(minimum,86400)
+            box.setSuffix(" s")
+            fields.addRow(caption,box)
+        self.storage.currentTextChanged.connect(self.interval)
+        self.start_s.valueChanged.connect(self.interval)
         left.addLayout(fields)
         self.details = label('')
         self.details.setWordWrap(True)
         left.addWidget(self.details)
         left.addStretch()
-        left.addWidget(label('Physics    /    Local linear model'))
+        self.physics = label('')
+        left.addWidget(self.physics)
         self.modules, right = panel()
-        cards.addWidget(self.modules,5)
+        module_scroll = QScrollArea()
+        module_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        module_scroll.setWidgetResizable(True)
+        module_scroll.setWidget(self.modules)
+        cards.addWidget(module_scroll,5)
         right.addWidget(label('SYSTEM MODULES','section'))
         self.roles = QFormLayout()
         self.roles.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
-        self.roles.setVerticalSpacing(16)
+        self.roles.setVerticalSpacing(9)
         right.addLayout(self.roles)
+        right.addWidget(label("RADIO","section"))
+        self.radio_fields = QFormLayout()
+        self.radio_fields.setVerticalSpacing(8)
+        self.radio_fields.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+        self.radio_fields.addRow("MATLAB UWB",self.radio)
+        self.radio_fields.addRow("Frequency model",self.frequency_model)
+        self.radio_fields.addRow("Sub-bands",self.subbands)
+        right.addLayout(self.radio_fields)
+        self.effects_box = QWidget()
+        right.addWidget(self.effects_box)
+        options_layout = QVBoxLayout(self.effects_box)
+        options_layout.setContentsMargins(0,0,0,0)
+        options_layout.addWidget(label("SIONNA RT","section"))
+        columns = QHBoxLayout()
+        columns.setSpacing(20)
+        options_layout.addLayout(columns)
+        propagation = QVBoxLayout()
+        propagation.setSpacing(7)
+        columns.addLayout(propagation)
+        propagation.addWidget(label("Propagation"))
+        self.rt_effects = {}
+        for key,(text,default) in SWITCHES.items():
+            box = QCheckBox(text)
+            self.rt_effects[key] = box
+            box.setChecked(default)
+            if key in DIFFRACTION_OPTIONS:
+                child = QHBoxLayout()
+                child.setContentsMargins(19,0,0,0)
+                child.addWidget(box)
+                propagation.addLayout(child)
+                box.setEnabled(self.rt_effects["diffraction"].isChecked())
+                self.rt_effects["diffraction"].toggled.connect(box.setEnabled)
+            elif key!="deterministic":
+                propagation.addWidget(box)
+        propagation.addStretch()
+        computation = QFormLayout()
+        computation.setVerticalSpacing(6)
+        computation.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+        columns.addLayout(computation,1)
+        self.rt_numbers = {}
+        for key,(text,default,minimum) in NUMBERS.items():
+            if key=="depth":
+                computation.addRow(label("Computation"))
+            elif key=="seed":
+                computation.addRow(label("Reproducibility"))
+            value = QSpinBox()
+            value.setRange(minimum,2147483647)
+            value.setValue(default)
+            self.rt_numbers[key] = value
+            computation.addRow(text,value)
+        computation.addRow(self.rt_effects["deterministic"])
+        self.rt_numbers["depth"].setToolTip("Maximum interactions per path. Zero traces only direct paths.")
+        self.rt_numbers["rays"].setToolTip("Samples per transmitting source. Higher values increase GPU work.")
+        self.rt_numbers["max_paths"].setToolTip("Independent path limit per source. Larger buffers use more GPU memory.")
+        self.rt_numbers["seed"].setToolTip("Seed for Sionna RT path generation.")
+        self.rt_effects["deterministic"].setToolTip("Use deterministic path generation. This can increase GPU memory use.")
+        self.rt_effects["edge_diffraction"].setToolTip("Include diffraction at open edges.")
+        self.rt_effects["diffraction_lit_region"].setToolTip("Include diffraction in the illuminated region.")
         right.addStretch()
         hint = label('Each role lists modules with matching input and output ports.')
         hint.setWordWrap(True)
@@ -125,11 +314,100 @@ class Simulation(QWidget):
         self.run.clicked.connect(self.execute)
         bottom.addWidget(self.run)
         layout.addLayout(bottom)
+        self.sensing.currentIndexChanged.connect(self.execution_options)
+        self.mode.currentIndexChanged.connect(self.change_mode)
+        self.parallel.currentIndexChanged.connect(self.execution_options)
+        self.reception.currentIndexChanged.connect(self.execution_options)
+        self.frequency_model.currentIndexChanged.connect(self.execution_options)
+        self.subbands.valueChanged.connect(self.band_width)
+        self.band_width()
         self.scenario.currentIndexChanged.connect(self.populate)
         self.populate()
 
+    def choose_input(self):
+        path,_ = QFileDialog.getOpenFileName(self,"Open motion or recorded traffic",str(self.root),
+                                              "SQLite (*.sqlite *.db *.sqlite3)")
+        if path:
+            self.add_input(Path(path))
+
+    def add_input(self,path):
+        from storage.journal import read_db,read_header
+        from storage.physical import load
+        try:
+            with closing(read_db(path)) as db:
+                if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='physical'").fetchone():
+                    meta,source = load(path)
+                    cfg = settings(DEFAULT.with_name("a03_people.json"))
+                    from environments.warehouse.people import select_schedule
+                    select_schedule(cfg,meta["site"],source)
+                    kind,conditions = "physical",[]
+                else:
+                    head,end = read_header(db)
+                    cfg = head["manifest"]["config"]
+                    if not end or not cfg.get("rt_events") or head["manifest"].get("radio")=="recorded":
+                        raise ValueError("Select a finished physical Batch run")
+                    if cfg.get("interactive"):
+                        self.scenario.addItem(f"Batch Physical / {path.name}",
+                            ("physical",path,dict(cfg,seconds=cfg["start_s"]+cfg["seconds"]),[]))
+                        self.scenario.setCurrentIndex(self.scenario.count()-1)
+                    kind = "sensors"
+                    conditions = [name for name,row in end["runs"].items() if row.get("delivered")]
+                    if not conditions and cfg.get("interactive"):
+                        return
+                    if not conditions:
+                        raise ValueError("This run contains no delivered sensor reports")
+            self.scenario.addItem(f"Batch {kind.title()} / {path.name}",(kind,path,cfg,conditions))
+            self.scenario.setCurrentIndex(self.scenario.count()-1)
+        except (ValueError,TypeError,KeyError,IndexError,OSError,sqlite3.Error,EOFError) as exc:
+            self.status.setText(str(exc))
+
+    def band_width(self):
+        self.subbands.setSuffix(f"  ×  {BANDWIDTH/1e6/self.subbands.value():.6g} MHz")
+
+    def change_mode(self):
+        live = self.mode.currentData()=="interactive"
+        if live and self.sensing.currentData()=="both":
+            self.sensing.setCurrentIndex(self.sensing.findData("fixed"))
+        if live:
+            self.reception.setCurrentIndex(self.reception.findData("realistic"))
+        self.execution_options()
+
+    def execution_options(self):
+        if not self.config:
+            return
+        base = bool(self.config.get("schedule_id")) and self.input_kind!="sensors"
+        selectable = base and not self.input_kind
+        self.fields.setRowVisible(self.mode,selectable)
+        live = selectable and self.mode.currentData()=="interactive"
+        self.fields.setRowVisible(self.actuation,live)
+        self.sensing.model().item(0).setEnabled(not live)
+        if base:
+            site = self.config["schedule_id"]
+            self.physics.setText(f"Interactive    /    {site}    ·    Isaac Sim + Sionna RT" if live else
+                                 f"Batch Physical    /    {site}    ·    Sionna RT")
+        self.radio_fields.setRowVisible(self.frequency_model,base)
+        self.effects_box.setVisible(base)
+        self.radio_fields.setRowVisible(self.subbands,base and self.frequency_model.currentData()=="subband")
+        single = self.sensing.currentData()!="both"
+        predict = self.reception.currentData()=="realistic"
+        if base:
+            self.engines.setMaximum(4 if not predict and self.sensing.currentData()=="fixed" else 2)
+        self.parallel.setItemText(0,"Parallel RT then MATLAB" if not predict and self.sensing.currentData()=="fixed" else "Confirmed parallel")
+        self.fields.setRowVisible(self.rt_workers,base and not live and not predict and
+                                  self.sensing.currentData()=="fixed" and self.parallel.currentData()!="serial")
+        self.parallel.model().item(2).setEnabled(predict)
+        if not predict and self.parallel.currentData()=="forecast":
+            self.parallel.setCurrentIndex(0)
+        self.fields.setRowVisible(self.parallel,base and single and not live)
+        self.fields.setRowVisible(self.engines,(base and not live and single and self.parallel.currentData()!="serial")
+                                  or self.config["jobs"]=="a03_people")
+        self.fields.setRowVisible(self.gpu_fft,not live and self.input_kind!="sensors" and
+                                  self.radio.currentData() in ("5","9") and
+                                  (not base or not single or self.parallel.currentData()=="serial"))
+
     def populate(self):
         self.config = None
+        self.mode.setCurrentIndex(0)
         self.choices.clear()
         self.radio.clear()
         self.run.setEnabled(False)
@@ -138,7 +416,23 @@ class Simulation(QWidget):
         while self.roles.rowCount():
             self.roles.removeRow(0)
         try:
-            config = settings(self.scenario.currentData())
+            entry = self.scenario.currentData()
+            self.input_kind,self.input_path = None,None
+            self.condition.clear()
+            if isinstance(entry,tuple):
+                self.input_kind,self.input_path,config,conditions = entry
+                self.condition.addItems(conditions)
+            else:
+                config = settings(entry)
+            sensors = self.input_kind=="sensors"
+            self.fields.setRowVisible(self.condition,sensors)
+            self.reception.setEnabled(not sensors)
+            self.radio.setEnabled(not sensors)
+            self.start_s.setEnabled(not sensors)
+            self.seconds.setEnabled(not sensors)
+            from environments.warehouse.people import select_schedule, SITES
+            if self.scenario.currentText() in SITES:
+                select_schedule(config,self.scenario.currentText())
             registry = discover()
             for role, ids in options(config['modules']).items():
                 choice = QComboBox()
@@ -148,18 +442,92 @@ class Simulation(QWidget):
                 choice.setCurrentIndex(choice.findData(config['modules'][role]))
                 self.roles.addRow(role.replace('_',' ').capitalize(),choice)
                 self.choices[role] = choice
-            if 'radio_profile' not in config:
-                self.radio.addItem('Geometry','geometry')
-            self.radio.addItem('MATLAB UWB','matlab')
+            people = config['jobs'] == 'a03_people'
+            if people or config.get('device') or config.get('schedule_id'):
+                for channel in (5,9):
+                    self.radio.addItem(f'DWM3001CDK   /   Channel {channel}',str(channel))
+                self.radio.setCurrentIndex(self.radio.findData(str(config.get('device',{}).get('channel',5))))
+            else:
+                self.radio.addItem('HRP   /   Automatic LOS and NLOS','matlab')
+            self.config = config
+            self.fields.setRowVisible(self.engines,people and not config.get('schedule_id'))
+            self.fields.setRowVisible(self.gpu_fft,self.radio.currentData() in ('5','9'))
+            self.fields.setRowVisible(self.storage,people)
+            self.storage.setCurrentText(config.get('storage','COL'))
+            self.start_s.setMinimum(config["start_s"] if self.input_kind and config.get("interactive") else 0)
+            self.start_s.setMaximum(86400)
+            self.start_s.setValue(config['start_s'])
+            if sensors:
+                self.seconds.setMaximum(86400)
+            else:
+                self.interval()
+            self.seconds.setValue(config['seconds'])
+            base = bool(config.get("schedule_id"))
+            self.fields.setRowVisible(self.reception,base)
+            self.reception.setCurrentIndex(1 if sensors and config.get("reception_model","realistic")=="realistic" else 0)
+            self.engines.setMaximum(2 if base else 8)
+            self.engines.setValue(2 if base else 4)
+            self.parallel.setCurrentIndex(0)
+            self.physics.setText('Motion    /    A03 People schedule' if people else 'Physics    /    Local linear model')
+            if config.get('schedule_id'):
+                self.physics.setText('Batch Physical    /    ' + config['schedule_id'] + '    ·    Sionna RT')
             self.sensing.setCurrentIndex(0 if len(config['policies'])>1 else
                                          self.sensing.findData(config['policies'][0]))
-            self.details.setText(f"{config['fleet']} forklift(s)   ·   {config['people']} worker(s)\n"
-                                 f"{config['seconds']} s at {config['rate_hz']} Hz   ·   Start {config['start_s']} s")
-            self.config = config
-            self.status.setText('Ready   /   Saves a new local .mtr recording')
+            if base and not sensors:
+                self.sensing.setCurrentIndex(self.sensing.findData("fixed"))
+            if sensors:
+                self.physics.setText("Recorded sensor traffic · Read only")
+            self.execution_options()
+            self.status.setText('Ready   /   Saves every step to a new SQLite recording')
             self.run.setEnabled(True)
         except (ValueError, KeyError, TypeError, OSError, ImportError) as exc:
             self.status.setText(str(exc))
+
+    def interval(self):
+        cfg = self.config
+        if not cfg or self.input_kind=='sensors':
+            return
+        limit = 86400
+        people = cfg['jobs'] == 'a03_people'
+        if people:
+            from environments.warehouse.people import schedule_folder
+            schedule = schedule_folder(self.storage.currentText()) / 'schedule.json'
+            if schedule.is_file():
+                try:
+                    key = (schedule,schedule.stat().st_mtime_ns)
+                    if key not in self.durations:
+                        self.durations[key] = int(json.loads(schedule.read_text(encoding='utf8'))['duration_s'])
+                    limit = self.durations[key]
+                except (OSError, ValueError, KeyError, TypeError):
+                    limit = 86400
+            self.start_s.setMaximum(limit-1)
+        if cfg.get('schedule_id'):
+            limit = cfg['seconds']
+            self.start_s.setMaximum(limit-1)
+        self.seconds.setMaximum(limit-self.start_s.value() if people or cfg.get('schedule_id') else limit)
+        anchors = 4 if people or cfg.get('schedule_id') else 1
+        links = cfg['fleet'] * anchors * cfg['people']
+        self.details.setText(f"{cfg['fleet']} forklifts   ·   {cfg['people']} workers   ·   {links} links"
+                             f"   ·   Control {cfg['rate_hz']} Hz" +
+                             (f"   ·   Schedule {limit} s" if people and limit < 86400 else ""))
+
+    def progress(self):
+        chunk = bytes(self.process.readAllStandardOutput())
+        self.output.extend(chunk)
+        *lines, self.fragment = (self.fragment + chunk).split(b'\n')
+        for line in lines:
+            parts = line.split()
+            if len(parts)==3 and parts[0]==b"TRACE" and parts[1].isdigit() and parts[2].isdigit():
+                k,n = map(int,parts[1:])
+                self.bar.setRange(0,n)
+                self.bar.setValue(k)
+                self.status.setText(f"Sionna RT   /   {k:,} of {n:,} transmissions" if k<n else
+                                    "Propagation complete   /   Starting MATLAB")
+            if len(parts)==3 and parts[0]==b"STEP" and parts[1].isdigit() and parts[2].isdigit():
+                k, n = map(int,parts[1:])
+                self.bar.setRange(0,n)
+                self.bar.setValue(k)
+                self.status.setText(f"Recording   /   {k:,} of {n:,} steps   /   {self.path.name}")
 
     def running(self):
         return self.process.state()!=QProcess.ProcessState.NotRunning
@@ -171,7 +539,7 @@ class Simulation(QWidget):
             self.process.closeWriteChannel()
 
     def busy(self, active):
-        for widget in (self.run,self.reload,self.parameters,self.modules):
+        for widget in (self.run,self.reload,self.open_input,self.resume_run,self.parameters,self.modules):
             widget.setEnabled(not active)
         self.bar.setVisible(active)
 
@@ -185,21 +553,93 @@ class Simulation(QWidget):
         except (ValueError,KeyError,TypeError,OSError) as exc:
             self.status.setText(str(exc))
             return
-        name = self.scenario.currentText()
+        name = self.config.get('schedule_id') or Path(self.scenario.currentData()).stem
+        if self.config["jobs"] == "a03_people":
+            name += "-" + self.storage.currentText()
         stamp = datetime.now().strftime('%Y%m%d-%H%M%S')
-        self.path = self.root / f'{name}-{stamp}-{uuid4().hex[:6]}.mtr'
-        args = ['-B','-E','-s',str(ROOT/'src/main.py'),'--warehouse',self.scenario.currentData(),
-                '--record',str(self.path),'--sensing',self.sensing.currentData()]
+        self.path = self.root / f'{name}-{stamp}-{uuid4().hex[:6]}.sqlite'
+        args = ['-B','-E','-s',str(ROOT/'src/main.py'),'--sensing',self.sensing.currentData()]
         for role, key in selected.items():
             args.extend(['--assign',f'{role}={key}'])
-        if self.radio.currentData()=='matlab':
-            args.extend(['--radio','matlab','--channel','auto'])
+        if self.input_kind:
+            args.extend(['--batch',self.input_kind,'--input',str(self.input_path),'--output',str(self.path)])
+        else:
+            args.extend(['--warehouse',self.scenario.currentData(),'--journal',str(self.path)])
+        if self.input_kind=="sensors":
+            args.extend(["--condition",self.condition.currentText()])
+        else:
+            self.physical_args(args)
+        self.start_run(args)
+
+    def resume_interactive(self):
+        if self.running():
+            return
+        name,_ = QFileDialog.getOpenFileName(self,"Resume Interactive",str(self.root),
+                                             "SQLite (*.sqlite *.db)")
+        if not name:
+            return
+        path = Path(name)
+        try:
+            args = resume_arguments(path)
+        except (ValueError,TypeError,KeyError,IndexError,OSError,sqlite3.Error,EOFError,
+                AttributeError,OverflowError,RuntimeError,zlib.error) as exc:
+            self.status.setText(str(exc))
+            return
+        self.path = path
+        self.start_run(['-B','-E','-s',str(ROOT/'src/main.py'),*args])
+
+    def start_run(self,args):
+        if "--interactive" in args:
+            location = self.target()
+            if location and location.remote:
+                args.extend(["--worker-target",location.host,"--reconnect","1"])
         args.append('--viewer-run')
         self.cancelling = False
+        self.output.clear()
+        self.fragment = b''
+        self.bar.setRange(0,0)
         self.busy(True)
         self.open_result.setEnabled(False)
         self.status.setText('Running   /   ' + self.path.name)
         self.process.start(sys.executable,args)
+
+    def physical_args(self,args):
+        args.extend(['--start-s',str(self.start_s.value()),'--seconds',str(self.seconds.value())])
+        if self.config['jobs'] == 'a03_people':
+            args.extend(['--storage',self.storage.currentText()])
+        if self.config.get('schedule_id'):
+            if not self.input_kind:
+                args.extend(['--schedule',self.config['schedule_id']])
+            args.extend(["--reception-model",self.reception.currentData(),
+                         "--frequency-model",self.frequency_model.currentData()])
+            for key,box in self.rt_effects.items():
+                if key in DIFFRACTION_OPTIONS and not self.rt_effects["diffraction"].isChecked():
+                    continue
+                if box.isChecked()!=DEFAULTS[key]:
+                    args.append(flag(key,enabled=box.isChecked()))
+            for key,spin in self.rt_numbers.items():
+                if spin.value()!=DEFAULTS[key]:
+                    args.extend([flag(key),str(spin.value())])
+            if self.frequency_model.currentData()=="subband":
+                args.extend(["--subbands",str(self.subbands.value())])
+            if not self.input_kind and self.mode.currentData()=="interactive":
+                args.extend(["--interactive","--physics","isaac","--actuation",self.actuation.currentData()])
+            elif self.sensing.currentData()!="both":
+                if self.parallel.currentData()=="serial":
+                    args.append("--serial")
+                else:
+                    args.extend(["--time-parallel","--matlab-engines",str(self.engines.value())])
+                    if self.reception.currentData()=="ideal" and self.sensing.currentData()=="fixed":
+                        args.extend(["--rt-workers",str(self.rt_workers.value())])
+                    if self.parallel.currentData()=="forecast":
+                        args.append("--predict-grants")
+        elif self.config['jobs']=='a03_people':
+            args.extend(['--matlab-engines',str(self.engines.value())])
+        if self.radio.currentData() in ('5','9'):
+            args.extend(['--dwm-channel',self.radio.currentData()])
+            if self.gpu_fft.isChecked() and not self.gpu_fft.isHidden():
+                args.append('--uwb-gpu')
+        args.extend(['--channel','auto'])
 
     def process_error(self,error):
         if error == QProcess.ProcessError.FailedToStart:
@@ -209,9 +649,10 @@ class Simulation(QWidget):
     def finished(self,code,exit_status):
         self.busy(False)
         errors = bytes(self.process.readAllStandardError()).decode(errors='replace').strip()
-        output = bytes(self.process.readAllStandardOutput()).decode(errors='replace')
-        if self.cancelling and not self.path.is_file():
-            self.status.setText('Simulation cancelled')
+        self.progress()
+        output = self.output.decode(errors='replace')
+        if self.cancelling and (code or not self.path.is_file()):
+            self.status.setText('Simulation cancelled' + ('   /   Incomplete SQLite journal retained' if self.path.is_file() else ''))
             return
         if code or exit_status != QProcess.ExitStatus.NormalExit or not self.path.is_file():
             self.status.setText((errors or output or 'Simulation failed')[-350:])

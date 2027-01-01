@@ -8,6 +8,11 @@ class Adapter:
     def start(self, config, seed):
         self.cfg = config
 
+    def fixed_schedule(self):
+        """Promise periodic, equal-priority requests while every window has resources."""
+        if self.cfg["policy"]=="fixed":
+            return self.module.last_target,self.cfg["timing"]["periods"]["fixed"],15_000_000
+
     def save_state(self):
         return {"last_target":self.module.last_target}
 

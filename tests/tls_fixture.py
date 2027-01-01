@@ -17,3 +17,10 @@ def issue_certificates(temp):
             "\nbasicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\n")
         ssl("x509","-req","-days","1","-in",host+".csr","-CA","ca.pem","-CAkey","ca.key",
             "-CAcreateserial","-extfile","ext","-out",host+".pem")
+
+
+# Run the real controller, worker and protocol in subprocesses without a MATLAB license.
+# Keep the fixed radio response entirely inside the test process.
+TEST_CLIENT = ("-c", "import sys,contextlib; sys.path.insert(0,'src'); import main; "
+               "main.ranging=lambda *a:contextlib.nullcontext(lambda *p:(4.,250040,0,0,13.34)); "
+               "main.main()")

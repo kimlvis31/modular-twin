@@ -10,6 +10,7 @@ def energy(volts, current_ma, ns):
 
 class Ledger:
     def __init__(self,cfg,tags,start,end):
+        self.ideal = cfg.get("reception_model")=="ideal"
         self.m,self.e = cfg["mac"],cfg["energy"]
         self.start,self.end = start,end
         self.tags = {name:[] for name in tags}
@@ -50,13 +51,17 @@ class Ledger:
             for j,leg in enumerate(legs):
                 sending = i==j%2
                 early = 0 if sending else guard
-                tail = 0 if sending or not guard else leg["arrival_ns"]-leg["tx_ns"]
+                tail = 0 if sending or not guard else (leg["arrival_ns"] or leg["tx_ns"])-leg["tx_ns"]
                 t = self.add(tag,t,"idle",leg["tx_ns"]-early-t)
                 t = self.add(tag,t,"tx" if sending else "rx",leg["air_ns"]+early+tail)
-            if failed:
+            # A missing timing estimate in Ideal does not trigger a retry timeout.
+            if failed and not self.ideal:
                 t = self.add(tag,t,"timeout" if i==j%2 else "idle",self.m["timeout_us"]*1000)
-            else:
-                t = self.add(tag,t,"idle",max(0,math.ceil(legs[-1]["delay_ns"])-tail))
+            elif not failed:
+                delay = legs[-1]["delay_ns"]
+                if "rx_end_ns" in legs[-1]:
+                    delay = legs[-1]["rx_ns"]-legs[-1]["tx_ns"]
+                t = self.add(tag,t,"idle",max(0,math.ceil(delay)-tail))
             t = self.add(tag,t,"process",self.m["process_us"]*1000)
             until = max(until,t+wake+guard)
         return until

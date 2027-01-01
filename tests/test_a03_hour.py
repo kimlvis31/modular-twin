@@ -134,7 +134,8 @@ class FirstHour(unittest.TestCase):
             self.assertFalse(hasattr(viewer.panes,'status'))
             self.assertEqual(list(viewer.controls.buttons), ['Ground Truth','Perceived','Log','Sensors'])
             panels = [viewer.panes.large, viewer.perceived, viewer.table, viewer.sensors]
-            self.assertEqual([viewer.split.indexOf(panel) for panel in panels], [0,1,2,3])
+            self.assertEqual([viewer.split.indexOf(panel) for panel in [viewer.views,*panels[2:]]], [0,1,2])
+            self.assertEqual([viewer.views.indexOf(panel) for panel in panels[:2]], [0,1])
             self.assertEqual(viewer.panes.mode.pos().toTuple(), (10,10))
             self.assertIs(viewer.panes.mode.parent(), viewer.panes.large)
             self.assertEqual(viewer.perceived.mode.pos().toTuple(), (10,10))
@@ -159,6 +160,10 @@ class FirstHour(unittest.TestCase):
                 app.processEvents()
                 self.assertEqual([w.isVisible() for w in panels],
                                  [bool(mask & (1 << i)) for i in range(4)])
+                self.assertEqual(viewer.views.isVisible(),bool(mask & 3))
+                if mask & 3 == 3:
+                    self.assertLess(panels[0].geometry().bottom(),panels[1].y())
+                    self.assertEqual(panels[0].width(),panels[1].width())
                 self.assertFalse(viewer.perceived.fixes)
             for i,e in enumerate(self.events):
                 viewer.table.selectRow(i)
@@ -292,7 +297,7 @@ class PedestrianReplay(unittest.TestCase):
         from viewer.hour_remote import recording, scene_files
         from viewer.library import OUTPUTS
         root=os.getenv('MT_TEST_DIR')
-        folder=OUTPUTS/'a03_people/COL'
+        folder=OUTPUTS/'a3_base' if (OUTPUTS/'a3_base').is_dir() else OUTPUTS/'a03_people/COL'
         if not root or not (folder/'A03_hour.usda').is_file():
             self.skipTest('Requires test directory and saved COL clip')
         info=recording(folder)
@@ -357,6 +362,124 @@ class PedestrianReplay(unittest.TestCase):
             self.assertNotIn('read_ns',partial)
         finally:
             panel.close()
+
+    def test_sensor_object_and_module(self):
+        from PySide6.QtWidgets import QApplication
+        from viewer.sensors import Sensors
+        os.environ['QT_QPA_PLATFORM']='offscreen'
+        app=QApplication.instance() or QApplication([])
+        modules = dict(a=dict(device='forklift1',name='Anchor 1'),
+                       b=dict(device='forklift1',name='Anchor 2'),
+                       c=dict(device='forklift2',name='Anchor 1'),
+                       w=dict(device='worker1',name='Tag 1'))
+        rows = [dict(pair=[name,'w'],read_ns=0,measured_ns=0,range_m=distance)
+                for name,distance in zip('abc',(1.,2.,3.))]
+        data=dict(scene=dict(radio_scene=dict(modules=modules)),config=dict(rate_hz=10),
+                  frames=[dict(k=0,results={'r':dict(decisions=[])},server_inputs={'r':rows})])
+        panel=Sensors(data)
+        panel.show()
+        try:
+            panel.present(0,'r')
+            self.assertEqual(panel.module.currentText(),'Anchor 1')
+            panel.module.setCurrentIndex(0)
+            self.assertEqual(panel.table.rowCount(),18)
+            panel.module.setCurrentText('Anchor 2')
+            self.assertEqual(panel.table.rowCount(),9)
+            self.assertEqual(panel.table.item(2,1).text(),'2.0')
+            panel.device.setCurrentText('Forklift 2')
+            self.assertEqual(panel.module.currentText(),'Anchor 1')
+            self.assertEqual(panel.table.item(2,1).text(),'3.0')
+            panel.device.setCurrentText('Worker 1')
+            self.assertEqual(panel.module.currentText(),'Tag 1')
+            self.assertEqual(panel.table.rowCount(),27)
+            self.assertIn('P1 Tag 1',panel.table.item(0,1).text())
+        finally:
+            panel.close()
+
+    @unittest.skipUnless(os.getenv('MT_TEST_DIR'),'Requires an isolated journal directory')
+    def test_people_journal(self):
+        from PySide6.QtWidgets import QApplication
+        from controller.experiment import launch, DEFAULT
+        from main import arguments
+        from storage.journal import audit_journal, unpack
+        from viewer.library import open_record
+        from uuid import uuid4
+        import math
+        import sqlite3
+        os.environ['QT_QPA_PLATFORM']='offscreen'
+        app=QApplication.instance() or QApplication([])
+        for policy in ('COL','CTD'):
+            path=Path(os.environ['MT_TEST_DIR'])/(uuid4().hex+'.sqlite')
+            args=arguments(['--warehouse',str(DEFAULT.with_name('a03_people.json')),
+                            '--storage',policy,'--start-s','2444','--seconds','2','--record',str(path)])
+            summary=launch(args)
+            self.assertEqual(summary['actors'],12)
+            self.assertEqual(audit_journal(path)['links'],20*128*2)
+            self.assertTrue(all(r['attempts']>0 for r in summary['runs'].values()))
+            v=open_record(path)
+            v.show()
+            try:
+                self.assertEqual(v.begin,2444)
+                self.assertEqual(v.pair.count(),128)
+                self.assertEqual(v.sensors.device.count(),13)
+                self.assertEqual(v.run['frames'][0]['server_inputs']['31/fixed'][0].get('range_m'),None)
+                for k in (19,12,3,0,11):
+                    v.slider.setValue(k)
+                    app.processEvents()
+                    self.assertEqual(v.reading_key[0],k)
+                    self.assertEqual(v.sensors.selection[0],k)
+                    frame=v.run['frames'][k]
+                    self.assertEqual(len(frame['poses']),12)
+                    for pose in frame['poses']:
+                        name=pose['body_id']
+                        worker=name.startswith('worker')
+                        src='people' if worker else 'tracks'
+                        id=('P' if worker else 'F')+name[-1]
+                        x,y,yaw,_=pose_at(self.mixed[policy][src][id],2444+k/10)
+                        self.assertLess(math.dist([x,y],pose['p_m'][:2]),1e-8)
+                        self.assertAlmostEqual(math.sin(math.radians(yaw)/2),pose['q_wxyz'][3],places=8)
+                    self.assertFalse(v.perceived.fixes)
+                v.sensors.device.setCurrentText('Forklift 2')
+                for i in range(1,5):
+                    v.sensors.module.setCurrentText(f'Anchor {i}')
+                    self.assertEqual(v.sensors.table.rowCount(),8*9)
+                    self.assertIn(f'F2 Anchor {i}',v.sensors.table.item(0,1).text())
+                v.sensors.module.setCurrentIndex(0)
+                self.assertEqual(v.sensors.table.rowCount(),32*9)
+                v.sensors.device.setCurrentText('Worker 3')
+                self.assertEqual(v.sensors.table.rowCount(),16*9)
+                v.condition.setCurrentIndex(1)
+                self.assertEqual(v.sensors.selection[1],v.condition.currentData())
+                v.seek(0)
+                self.assertEqual(v.t,2444)
+                v.toggle()
+                v.last_tick-=3
+                v.advance()
+                self.assertEqual(v.t,2446)
+                self.assertFalse(v.playing)
+            finally:
+                v.close()
+            db=sqlite3.connect(path)
+            try:
+                reports={}
+                seen=0
+                for k,blob in db.execute('SELECT k,payload FROM steps ORDER BY k'):
+                    row=unpack(blob)
+                    for mode,result in row['results'].items():
+                        for reading in row['server_inputs'][mode]:
+                            if reading.get('read_ns')!=k*100_000_000:
+                                continue
+                            obs=reports[mode,reading['obs_id']]
+                            self.assertLessEqual(obs['available_ns'],reading['read_ns'])
+                            self.assertEqual(reading,dict(obs,read_ns=k*100_000_000))
+                            seen+=1
+                        for attempt in result['attempts']:
+                            if 'report' in attempt:
+                                obs=attempt['report']
+                                reports[mode,obs['obs_id']]=obs
+                self.assertGreater(seen,0)
+            finally:
+                db.close()
 
     def test_perceived_has_no_simulated_poses(self):
         from viewer.perceived import map_fixes
@@ -673,7 +796,10 @@ class PedestrianReplay(unittest.TestCase):
             folder=OUTPUTS/'a03_people'/policy
             if not (folder/'provenance.json').is_file():
                 continue
-            self.assertIn(folder,found)
+            if (OUTPUTS/'a3_base/schedule.json').exists():
+                self.assertNotIn(folder,found)
+            else:
+                self.assertIn(folder,found)
             info=recording(folder)
             self.assertEqual(check_recording(OUTPUTS.parent,info),folder/'A03_hour.usda')
             info['hashes']['clip']='wrong'

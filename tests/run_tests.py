@@ -21,6 +21,11 @@ from test_platform import Warehouse, Experiments
 from test_beta import Beta
 from test_stability import Stability
 from test_dwm import Dwm
+from test_rt import RadioJournal
+from test_tx_clock import EventClock
+from test_batch import Batch
+from test_temporal import TimeParallel
+from test_interactive import Interactive
 from test_hardening import Hardening
 from test_distribution import Distribution
 from test_certificates import Certificates
@@ -203,7 +208,6 @@ class Core(unittest.TestCase):
         from core.engine import run
         from radio.profile import compile_profile, Allocator, Radio, Evaluation, SCHEMAS
         from worker.physics import Motion
-        from radio.ranging import geometric
 
         class Failed:
             def step(self, inputs):
@@ -214,7 +218,7 @@ class Core(unittest.TestCase):
 
         rows, cfg = [], example()
         services = dict(world=Failed(), allocate=Allocator(cfg["initial"]["allocate.grants"]),
-                        radio=Radio(cfg, geometric, 0, 0), score=Evaluation())
+                        radio=Radio(cfg, fixture_reading, 0, 0), score=Evaluation())
         with self.assertRaisesRegex(ConnectionError, "lost"):
             run(cfg, compile_profile(cfg), SCHEMAS, services, "reset", rows.append)
         self.assertFalse(rows)
@@ -254,5 +258,18 @@ class Core(unittest.TestCase):
 
 
 
+def fixture_reading(a,b,seed,*args):
+    # Scripted near and far reports for protocol tests only, independent of poses.
+    return (1.25 if seed % 12 < 6 else 8.25),250040,0,0,0.
+
+
 if __name__ == "__main__":
-    unittest.main(verbosity=2)
+    if ENGINES:
+        unittest.main(verbosity=2)
+    else:
+        from contextlib import nullcontext
+        from unittest.mock import patch
+        def fixture(*args):
+            return nullcontext(fixture_reading)
+        with patch("main.ranging",fixture), patch("controller.experiment.ranging",fixture):
+            unittest.main(verbosity=2)

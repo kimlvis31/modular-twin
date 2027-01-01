@@ -4,7 +4,26 @@ from math import cos, isfinite, pi, radians, sin
 
 from PySide6.QtCore import Qt, QPointF, QRectF, QLineF
 from PySide6.QtGui import QColor, QPainter, QPen, QPixmap
-from PySide6.QtWidgets import QComboBox, QHBoxLayout, QPushButton, QWidget
+from PySide6.QtWidgets import QComboBox, QHBoxLayout, QPushButton, QSplitter, QWidget
+
+
+class ViewColumn(QSplitter):
+    """A single column that disappears when both views are off."""
+    def __init__(self, parent):
+        super().__init__(Qt.Vertical)
+        parent.addWidget(self)
+        self.setChildrenCollapsible(False)
+        self.setHandleWidth(7)
+
+    def bind(self, controls, truth, perception, log, sensors, *, perceived=True):
+        self.setSizes([360,320])
+        def update():
+            self.setVisible(any(controls.buttons[name].isChecked()
+                                for name in ('Ground Truth','Perceived')))
+        controls.bind(truth, perception, log, sensors, perceived=perceived)
+        for name in ('Ground Truth','Perceived'):
+            controls.buttons[name].toggled.connect(update)
+        update()
 
 
 class PanelControls(QHBoxLayout):

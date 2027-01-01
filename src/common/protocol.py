@@ -133,6 +133,15 @@ class Client:
         raise TimeoutError("Worker timeout")
 
 
+def validate_commands(commands, names, k, t):
+    check(type(commands) is list and len(commands)==len(names), "Incomplete control frame")
+    for name,cmd in zip(sorted(names), commands):
+        check(isinstance(cmd,dict) and set(cmd)=={"body","seq","effective_ns","brake"}
+              and cmd["body"]==name and type(cmd["seq"]) is int and cmd["seq"]==k
+              and type(cmd["effective_ns"]) is int and cmd["effective_ns"]==t
+              and type(cmd["brake"]) is bool, "Invalid or stale vehicle command")
+
+
 class Session:
     """Exactly one pending step. A lost session requires a fresh episode."""
 
@@ -167,9 +176,17 @@ class Session:
         check(msg["step_id"] == self.k and msg["t0_ns"] == boundary(self.k * self.n, self.hz)
               and msg["t1_ns"] == boundary((self.k + 1) * self.n, self.hz), "STEP_CONFLICT")
         if op == "advance":
-            check(data == {"ticks": self.n, "commands": []} and type(data["ticks"]) is int, "Bad command")
+            check(data.keys()=={"ticks","commands"} and type(data["ticks"]) is int
+                  and data["ticks"]==self.n, "Bad command")
+            interactive = getattr(self.engine,"drive",None) is not None
+            if interactive:
+                validate_commands(data["commands"],self.engine.drive.trucks,self.k,msg["t0_ns"])
+            else:
+                check(data["commands"]==[], "Bad command")
             if self.pending is None:
-                self.pending = digest(msg), answer(msg, "result", self.engine.advance(self.n))
+                value = (self.engine.advance(self.n,data["commands"]) if interactive
+                         else self.engine.advance(self.n))
+                self.pending = digest(msg), answer(msg, "result", value)
             check(self.pending[0] == digest(msg), "STEP_CONFLICT")
             return self.pending[1]
         check(op == "commit" and self.pending is not None, "No prepared step")

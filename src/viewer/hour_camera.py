@@ -250,7 +250,9 @@ class Overview(CameraCanvas):
             if name in scene['tracks']:
                 box(-.15,0,.18,2.1,1.16,.82,'#ffb51e')
                 box(-.25,0,1.,1.18,1.,1.05,'#32657a')
-                box(-.25,0,2.05,1.36,1.12,.12,'#ffd152')
+                box(-.09,0,2.0175,1.48,1.04,.045,'#ffd152')
+                for ax,ay,az in scene.get('anchors_m',()):
+                    box(ax,ay,az-.0375,.1,.1,.075,'#00cfe2')
                 for side in (-1,1):
                     box(.95,.38*side,.12,.16,.12,2.3,'#233e48')
                     box(1.56,.28*side,.1+lift,1.24,.1,.09,'#203640')

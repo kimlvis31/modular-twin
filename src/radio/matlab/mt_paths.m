@@ -23,6 +23,13 @@ for j=1:numel(delays)
     ix = base+13+k;
     h(ix) = h(ix)+coeff*kernel/sum(kernel);
 end
-y = conv(x,h);
-y = y(13:end);
+% Preserve the complete impulse response and absolute delay. Convolve only
+% the support of the interpolation kernels, then place it on the original clock.
+first = min(round(delays))+1;
+last = max(round(delays))+25;
+v = conv(x,h(first:last));
+y = zeros(numel(x)+numel(h)-13,1,'like',v);
+skip = max(0,13-first);
+offset = max(0,first-13);
+y(offset+1:offset+numel(v)-skip) = v(1+skip:end);
 end

@@ -1,0 +1,62 @@
+{
+  "format": "mt.warehouse.v1",
+  "assets": "library",
+  "jobs": "a03_people",
+  "fleet": 4,
+  "people": 8,
+  "start_s": 0,
+  "seconds": 60,
+  "rate_hz": 10,
+  "seeds": [
+    31
+  ],
+  "policies": [
+    "fixed",
+    "adaptive"
+  ],
+  "modules": {
+    "estimate": "p1",
+    "risk": "p2",
+    "policy": "p3"
+  },
+  "threshold_m": 2.3,
+  "slots": 8,
+  "retries": 1,
+  "delay_ms": 5,
+  "loss": 0,
+  "occluded_loss": 0,
+  "energy": {
+    "volts": 3,
+    "tx_ma": 30,
+    "rx_ma": 45,
+    "idle_ma": 0.04,
+    "frame_us": 132
+  },
+  "screens": [],
+  "storage": "COL",
+  "attempt_budget": 8,
+  "mac": {
+    "tx_dbm": -14.3,
+    "reference_loss_db": 48,
+    "path_exponent": 2,
+    "noise_dbm": -94,
+    "min_sinr_db": 6,
+    "sleep_ma": 0.00085,
+    "wake_ma": 6,
+    "process_ma": 18,
+    "wake_us": 40,
+    "process_us": 40,
+    "timeout_us": 420,
+    "interference": "power",
+    "rx_guard_us": 4,
+    "board_ma": 0,
+    "parallel_limit": 1
+  },
+  "timing": {
+    "valid_ms": 350,
+    "fixed_ms": 300,
+    "low_ms": 300,
+    "high_ms": 100,
+    "unknown_ms": 100
+  }
+}

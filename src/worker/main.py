@@ -21,7 +21,7 @@ def factory(engine):
             import os
             version = (Path(os.environ["ISAAC_PATH"]) / "VERSION").read_text().strip()
             check(version.split("-")[0] == VERSIONS[engine], "Isaac version")
-        if data["config"].get("scene_id") == "a03":
+        if data["config"].get("scene_id") == "a03" or data["config"].get("interactive"):
             from worker.stage import Replay
             return Replay(data)
         check(data["scene_sha256"] == SCENE_HASH and data["config"] == {"scene_id": "crossing"}, "Scene")
@@ -60,6 +60,8 @@ def serve_remote(args):
     check(args.sessions >= 1, "Expected positive session count")
     ctx = server_context(args)
     with socket.create_server((args.listen, args.port)) as listener:
+        if args.port==0:
+            listener.settimeout(60)
         print("Worker listening", listener.getsockname()[1], flush=True)
         for _ in range(args.sessions):
             peer, _ = listener.accept()

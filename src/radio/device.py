@@ -3,7 +3,26 @@ from common.protocol import check
 
 AIR_NS = 133783  # 267136 samples at 1.9968 GHz, BPRF code 9, no STS, 32 bytes
 FREQUENCIES = {5:6489.6e6,9:7987.2e6}
+BANDWIDTH = 499_200_000
+MAX_SUBBANDS = 2048  # In-band bins in the 8192-point, 4x sampled receiver filter.
+DEFAULT_SUBBANDS = 5
+FREQUENCY_MODELS = {"center":"Center Frequency","carrier":"Carrier Frequency",
+                    "subband":"Sub-band Division"}
 CURRENTS = {5:(40.,18.),9:(45.,32.)}
+
+
+def frequency_plan(channel,carrier_hz,model="center",count=None):
+    """Absolute evaluation frequencies for one frozen transmission."""
+    check(model in FREQUENCY_MODELS,"Unknown frequency model")
+    center = FREQUENCIES[channel]
+    if model=="subband":
+        count = DEFAULT_SUBBANDS if count is None else count
+        check(type(count) is int and 1<=count<=MAX_SUBBANDS,"Invalid sub-band count")
+        frequencies = [center + BANDWIDTH*(2*i+1-count)/(2*count) for i in range(count)]
+    else:
+        check(count is None,"Sub-band count requires subband mode")
+        frequencies = [carrier_hz if model=="carrier" else center]
+    return dict(model=model,center_hz=center,bandwidth_hz=BANDWIDTH,frequencies_hz=frequencies)
 
 
 def configure(cfg):

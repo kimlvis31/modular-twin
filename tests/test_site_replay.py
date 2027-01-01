@@ -99,6 +99,51 @@ class SiteReplay(unittest.TestCase):
             self.assertLessEqual(e['requested_s'],e['start_s'])
             self.assertLess(e['dropped_s'],e['returned_s'])
 
+    def test_base_sites(self):
+        from environments.warehouse.base import SITES, populate
+        from environments.warehouse.hour import build_hour
+        from environments.warehouse.people import PeopleTimeline, MountedWindow
+        from controller.experiment import settings,DEFAULT,make_scene
+        from environments.warehouse.people import select_schedule
+        from viewer.hour_remote import recording
+        from viewer.hour_isaac import check_recording
+        from main import arguments
+        from contextlib import redirect_stderr
+        import io
+        with redirect_stderr(io.StringIO()),self.assertRaises(SystemExit):
+            arguments(['--radio','geometry'])
+        sources={'A02':self.paper,'A05':self.shoe,'A03':build_hour(storage='COL',traffic='priority')}
+        for key,site in SITES.items():
+            source=sources[site]
+            scene=populate(source,site)
+            self.assertEqual(scene['duration_s'],3600)
+            for group,count in [('tracks',4),('people',50)]:
+                self.assertEqual(len(scene[group]),count)
+                for name,frames in scene[group].items():
+                    self.assertEqual(frames[-1][0],3600)
+                    self.assertGreater(len({tuple(f[1:3]) for f in frames}),1)
+                    if name in source[group]:
+                        for t in (0,1650.5,3599.9,3600):
+                            self.assertLess(math.dist(pose_at(source[group][name],t),pose_at(frames,t)),1e-6)
+            folder=PROJECT/'outputs'/key
+            if not (folder/'schedule.json').exists():
+                continue
+            self.assertEqual(check_recording(PROJECT,recording(folder)),folder/(site+'_hour.usda'))
+            cfg=settings(DEFAULT.with_name('a03_people.json'))
+            select_schedule(cfg,key)
+            model=make_scene(cfg)
+            ts=PeopleTimeline(model)
+            self.assertEqual(len(model['radio_scene']['modules']),66)
+            for k in (0,961,24440,35999):
+                win=MountedWindow(model,ts.poses(0,k,6),0,(ts,{}))
+                points,_=win.at(k*100000000+567890)
+                for f in range(1,5):
+                    pts=[points[f'forklift{f}_a{i}'] for i in range(1,5)]
+                    for i in range(4):
+                        self.assertAlmostEqual(math.dist(pts[i],pts[(i+1)%4]),.90)
+                        self.assertAlmostEqual(pts[i][2],2.10)
+                    self.assertAlmostEqual(math.dist(pts[0],pts[2]),math.sqrt(2)*.9)
+
     def test_saved_recordings(self):
         os.environ['QT_QPA_PLATFORM']='offscreen'
         from PySide6.QtWidgets import QApplication
@@ -114,7 +159,10 @@ class SiteReplay(unittest.TestCase):
             folder=OUTPUTS/(site.lower()+'_hour')
             if not (folder/'schedule.json').exists():
                 self.skipTest('Saved site replays not available')
-            self.assertIn(folder/'schedule.json',recordings)
+            if (OUTPUTS/f'a{site[-1]}_base/schedule.json').exists():
+                self.assertNotIn(folder/'schedule.json',recordings)
+            else:
+                self.assertIn(folder/'schedule.json',recordings)
             self.assertEqual(check_recording(PROJECT,recording(folder)),folder/(site+'_hour.usda'))
             viewer=open_record(folder/'schedule.json')
             try:

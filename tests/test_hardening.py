@@ -55,7 +55,7 @@ class Hardening(unittest.TestCase):
         cfg.pop("radio_profile")
         cfg.update(seconds=1,fleet=3,people=3,slots=1,attempt_budget=3,run_attempt_budget=2)
         cfg["mac"]["parallel_limit"] = 1
-        s = experiment(cfg,arguments(["--warehouse"]))
+        s = experiment(cfg,arguments(["--warehouse","--channel","ideal"]))
         for r in s["runs"].values():
             m = r["service"]
             self.assertEqual(len(m["flows"]),9)
@@ -164,7 +164,7 @@ class Hardening(unittest.TestCase):
                     cfg.update(seconds=3,fleet=n,people=n,slots=slots,attempt_budget=n*slots,policies=["fixed"])
                     cfg["mac"]["parallel_limit"] = limit
                     with patch.object(Network,"step",checked):
-                        s = experiment(cfg,arguments(["--warehouse"]))
+                        s = experiment(cfg,arguments(["--warehouse","--channel","ideal"]))
                     for r in s["runs"].values():
                         m = r["service"]
                         self.assertEqual(len(m["flows"]),n*n)

@@ -13,7 +13,7 @@ from environments.warehouse.hour import HOUR, pose_at, status
 from environments.warehouse.hour_export import carried_track, load_pose
 from viewer.hour_camera import pick
 from viewer.hour_panes import Panes
-from viewer.perceived import PanelControls, PerceivedMap
+from viewer.perceived import ViewColumn, PanelControls, PerceivedMap
 from viewer.sensors import Sensors
 from viewer.library import MediaButton
 
@@ -162,6 +162,8 @@ class Map(QWidget):
             p.rotate(-angle)
             p.fillRect(QRectF(-1.17,-.575,2.28,1.15),QColor('#163c4d'))
             p.fillRect(QRectF(-1,-.45,1.68,.9),QColor('#ffc839'))
+            for ax,ay,_ in self.scene.get('anchors_m',()):
+                p.fillRect(QRectF(ax-.07,-ay-.07,.14,.14),QColor('#00cfe2'))
             for offset in (-.245,.245):
                 p.fillRect(QRectF(1.1,offset-.06,1.14,.12),QColor('#26424c'))
             p.restore()
@@ -180,7 +182,7 @@ class Map(QWidget):
 
 
 class HourViewer(QWidget):
-    def __init__(self,scene,folder=None):
+    def __init__(self,scene,folder=None,run=None):
         super().__init__()
         # Qt's offscreen backend can start without any system fonts.
         if not QFontDatabase.families() and 'WINDIR' in os.environ:
@@ -193,7 +195,15 @@ class HourViewer(QWidget):
         self.resize(min(1400,max(1060,area.width()-60)),min(880,max(640,area.height()-80)))
         self.setStyleSheet(STYLE)
         self.scene=scene
-        self.duration=scene['duration_s']
+        self.run = run
+        self.has_links = bool(run and run['summary']['runs'])
+        self.begin = run['config']['start_s'] if run else 0
+        self.rate = run['config']['rate_hz'] if run else 10
+        self.duration = self.begin + len(run['frames'])/self.rate if run else scene['duration_s']
+        self.partial = bool(run and run['summary'].get('partial'))
+        if self.partial and not run['config'].get('interactive'):
+            self.duration = self.begin + run['config']['seconds']
+        self.reading_key = None
         self.events=scene['events']
         self.playing=False
         self.t=0.
@@ -210,7 +220,43 @@ class HourViewer(QWidget):
         elif scene.get('people'):
             policy='Inbound storage' if scene['storage']=='COL' else 'Outbound storage'
             self.description=f"{policy}   ·   4 forklifts   ·   8 workers   ·   66 jobs"
+        if 'supplemental' in scene:
+            self.description = f"{folder.name if folder else self.site}   /   4 forklifts   ·   50 workers"
         self.controls = PanelControls(main)
+        if run:
+            subject = f"A03 People   /   {scene['storage']}" if scene.get('storage') else self.site
+            subject = run['config'].get('schedule_id',subject)
+            self.description = f"{subject}   /   {run['mode'].upper()}"
+            if self.partial and run["config"].get("interactive"):
+                self.description += "   /   Interrupted (committed steps only)"
+            if self.partial and not run["config"].get("interactive"):
+                self.description += "   /   Incomplete UWB data"
+                self.timer_progress = QTimer(self)
+                self.timer_progress.timeout.connect(self.refresh_progress)
+                self.timer_progress.start(2000)
+        if self.has_links:
+            device = run['config'].get('device')
+            if device:
+                self.description += f"   /   {device['model']} Ch {device['channel']}"
+            self.condition = QComboBox()
+            self.condition.setAccessibleName('Experiment condition')
+            for key in run['summary']['runs']:
+                self.condition.addItem(key.replace('/', ' / '),key)
+            self.controls.addWidget(self.condition)
+            self.pair = QComboBox()
+            self.pair.setAccessibleName('Perceived link')
+            labels = {v:k for k,v in run['scene']['actor_ids'].items()}
+            modules = run['scene']['radio_scene'].get('modules',{})
+            def link_label(name):
+                info = modules.get(name)
+                if not info:
+                    return labels.get(name,name)
+                body = info['device']
+                text = labels.get(body,body)
+                return text if name == body else f"{text} / {info['name']}"
+            for d in run['frames'][0]['results'][self.condition.currentData()]['decisions']:
+                self.pair.addItem(' ↔ '.join(map(link_label,d['pair'])))
+            self.controls.addWidget(self.pair)
         self.map = Map(scene)
         self.panes = Panes(self, self.controls, Path(folder) if folder else None)
         self.perceived = PerceivedMap(self.map.w, self.map.h, grid=scene.get('grid', ()),
@@ -218,8 +264,9 @@ class HourViewer(QWidget):
         self.split = QSplitter()
         self.split.setChildrenCollapsible(False)
         self.split.setHandleWidth(7)
-        self.split.addWidget(self.panes.large)
-        self.split.addWidget(self.perceived)
+        self.views = ViewColumn(self.split)
+        self.views.addWidget(self.panes.large)
+        self.views.addWidget(self.perceived)
         self.table=QTableWidget(len(self.events),6)
         self.table.setHorizontalHeaderLabels(['Request','Type','Cargo','Dock','Truck','Status'])
         if self.site=='A05':
@@ -250,13 +297,30 @@ class HourViewer(QWidget):
         self.table.setMinimumWidth(250)
         self.split.addWidget(self.table)
         main.addWidget(self.split, 1)
-        self.sensors = Sensors()
+        self.sensors = Sensors(run if self.has_links else None)
+        if not self.has_links:
+            if not scene.get('tracks'):
+                reason = 'No forklift to report tag readings'
+            elif not scene.get('people'):
+                reason = 'No worker tags in this schedule'
+            else:
+                reason = 'Motion only. Select a MATLAB recording to inspect sensor data.'
+            self.sensors.empty.setText(reason)
+            self.sensors.no_data = reason
+            self.perceived.detail = reason
         self.split.addWidget(self.sensors)
-        self.split.setSizes([790,670,460,390])
-        self.controls.bind(self.panes.set_visible, self.perceived, self.table, self.sensors, perceived=False)
+        self.split.setSizes([790,460,390])
+        self.views.bind(self.controls, self.panes.set_visible, self.perceived, self.table, self.sensors,
+                        perceived=bool(run))
+        if run:
+            self.controls.buttons['Sensors'].setChecked(True)
+        if self.has_links:
+            self.condition.currentIndexChanged.connect(self.show_readings)
+            self.pair.currentIndexChanged.connect(self.show_readings)
+            self.controls.buttons['Perceived'].toggled.connect(self.pair.setVisible)
         self.slider=QSlider(Qt.Orientation.Horizontal)
-        self.slider.setRange(0,self.duration*10)
-        self.slider.valueChanged.connect(lambda v:self.seek(v/10))
+        self.slider.setRange(0,round((self.duration-self.begin)*self.rate))
+        self.slider.valueChanged.connect(lambda v:self.seek(self.begin+v/self.rate))
         timeline=QHBoxLayout()
         timeline.setSpacing(10)
         timeline.setContentsMargins(0,4,0,0)
@@ -267,14 +331,14 @@ class HourViewer(QWidget):
         self.speed=QComboBox()
         for speed in (1,5,15,30,60,120,300):
             self.speed.addItem(str(speed)+'×',speed)
-        self.speed.setCurrentIndex(3)
+        self.speed.setCurrentIndex(0 if run else 3)
         timeline.addWidget(self.speed)
         timeline.addSpacing(6)
         timeline.addWidget(self.slider,1)
         timeline.addSpacing(6)
         self.clock=QLabel()
         self.clock.setObjectName('clock')
-        self.total=QLabel(fmt(self.duration))
+        self.total=QLabel(fmt(self.duration) + (".000" if run else ""))
         self.total.setObjectName('total')
         slash=QLabel('/')
         slash.setObjectName('total')
@@ -287,13 +351,50 @@ class HourViewer(QWidget):
         self.table.currentCellChanged.connect(self.select)
         self.timer=QTimer(self)
         self.timer.timeout.connect(self.advance)
-        if self.site=='A03':
+        if self.run:
+            focus = max((i for i,e in enumerate(self.events) if e['requested_s'] <= self.begin),default=0)
+            self.table.selectRow(focus)
+        elif self.site=='A03':
             self.table.selectRow(0)
         else:
             self.table.setCurrentCell(-1,-1)
             self.table.cellClicked.connect(self.select)
         self.seek(0)
         self.timer.start(33)
+
+    def refresh_progress(self):
+        frames = self.run['frames']
+        last = frames.db.execute('SELECT max(k) FROM steps').fetchone()[0]
+        if last is not None and last+1 > len(frames):
+            frames.count = last+1
+            self.reading_key = None
+            self.show_readings()
+        if len(frames) == round((self.duration-self.begin)*self.rate):
+            self.timer_progress.stop()
+
+    def show_readings(self):
+        index = min(round((self.duration-self.begin)*self.rate)-1, int((self.t-self.begin)*self.rate+1e-8))
+        if self.partial and index >= len(self.run['frames']):
+            self.reading_key = None
+            stamp = fmt(int(len(self.run['frames'])/self.rate))
+            self.sensors.present(None, f'MATLAB recording available through {stamp}')
+            self.perceived.present(None)
+            self.perceived.detail = 'No recorded observations at this time'
+            return
+        condition = self.condition.currentData()
+        link = self.pair.currentIndex()
+        key = index, condition, link
+        if key == self.reading_key:
+            return
+        frame = self.run['frames'][index]
+        decisions = frame['results'][condition]['decisions']
+        selected = decisions[link]
+        self.sensors.present(index, condition, decisions)
+        self.perceived.present(selected, decisions)
+        value = selected['range_m']
+        distance = f'{value:.3f} m' if value is not None else 'No current range'
+        self.perceived.detail = f"{distance}   ·   Risk {selected['risk']}   ·   {self.perceived.detail}"
+        self.reading_key = key
 
     def keyPressEvent(self, event):
         if event.key() == Qt.Key.Key_Escape:
@@ -303,7 +404,11 @@ class HourViewer(QWidget):
 
     def closeEvent(self,event):
         self.timer.stop()
+        if hasattr(self,'timer_progress'):
+            self.timer_progress.stop()
         self.panes.stop()
+        if self.run:
+            self.run['frames'].close()
         super().closeEvent(event)
 
     def select(self,row,*_):
@@ -330,7 +435,7 @@ class HourViewer(QWidget):
         t=self.t+(now-self.last_tick)*self.speed.currentData()
         self.last_tick=now
         # Stop on the original demand boundary once, even at high playback speed.
-        boundary=self.t<HOUR<=t
+        boundary=not self.run and self.t<HOUR<=t
         target=HOUR if boundary else min(t,self.duration)
         if self.panes.renderer:
             self.panes.request(target,advance=True)
@@ -341,9 +446,11 @@ class HourViewer(QWidget):
         if pause and self.playing:
             self.playing=False
             self.play.set_action('Play')
-        self.t=t
+        self.t = t = min(self.duration,max(self.begin,t))
+        if self.has_links:
+            self.show_readings()
         self.slider.blockSignals(True)
-        self.slider.setValue(round(10*t))
+        self.slider.setValue(int((t-self.begin)*self.rate+1e-8) if self.run else round(10*t))
         self.slider.blockSignals(False)
         self.map.t=t
         self.map.update()
@@ -354,11 +461,14 @@ class HourViewer(QWidget):
             self.panes.video.message='Seeking…' if self.panes.ready else 'Starting Isaac Sim…'
             self.panes.video.update()
             self.panes.invalidate()
+        if self.run:
+            self.clock.setText(f"{fmt(t)}.{int((t%1)*1000+1e-6):03d}")
         if int(t)==self.last_second and self.last_boundary==(t==HOUR):
             return
         self.last_boundary=t==HOUR
         self.last_second=int(t)
-        self.clock.setText(fmt(t))
+        if not self.run:
+            self.clock.setText(fmt(t))
         for i,e in enumerate(self.events):
             state=status(e,t)
             cell=self.table.item(i,5)

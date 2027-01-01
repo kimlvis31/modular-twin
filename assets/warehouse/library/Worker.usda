@@ -26,6 +26,7 @@ def Xform "Worker"
                 double3 xformOp:scale = (0.181, 0.177, 0.786)
                 uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
                 color3f[] primvars:displayColor = [(0.013473, 0.046149, 0.108711)]
+                custom bool rf:occluder = true
                 rel material:binding = </Worker/Looks/navy>
             }
             def Cylinder "Part_00002" (prepend apiSchemas = ["MaterialBindingAPI"])
@@ -46,6 +47,7 @@ def Xform "Worker"
                 double3 xformOp:scale = (0.285, 0.174, 0.156)
                 uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
                 color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                custom bool rf:occluder = true
                 rel material:binding = </Worker/Looks/dark>
             }
             def Cube "Part_00004" (prepend apiSchemas = ["MaterialBindingAPI"])
@@ -90,6 +92,7 @@ def Xform "Worker"
                 double3 xformOp:scale = (0.13, 0.135, 0.5)
                 uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
                 color3f[] primvars:displayColor = [(0.013473, 0.046149, 0.108711)]
+                custom bool rf:occluder = true
                 rel material:binding = </Worker/Looks/navy>
             }
             def Sphere "Part_00008" (prepend apiSchemas = ["MaterialBindingAPI"])
@@ -99,6 +102,7 @@ def Xform "Worker"
                 double3 xformOp:scale = (0.14, 0.125, 0.17)
                 uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
                 color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                custom bool rf:occluder = true
                 rel material:binding = </Worker/Looks/dark>
             }
             def Cylinder "Part_00009" (prepend apiSchemas = ["MaterialBindingAPI"])
@@ -120,6 +124,7 @@ def Xform "Worker"
                 double3 xformOp:scale = (0.15, 0.145, 0.18)
                 uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
                 color3f[] primvars:displayColor = [(0.013473, 0.046149, 0.108711)]
+                custom bool rf:occluder = true
                 rel material:binding = </Worker/Looks/navy>
             }
         }
@@ -136,6 +141,7 @@ def Xform "Worker"
                 double3 xformOp:scale = (0.181, 0.177, 0.786)
                 uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
                 color3f[] primvars:displayColor = [(0.013473, 0.046149, 0.108711)]
+                custom bool rf:occluder = true
                 rel material:binding = </Worker/Looks/navy>
             }
             def Cylinder "Part_00012" (prepend apiSchemas = ["MaterialBindingAPI"])
@@ -156,6 +162,7 @@ def Xform "Worker"
                 double3 xformOp:scale = (0.285, 0.174, 0.156)
                 uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
                 color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                custom bool rf:occluder = true
                 rel material:binding = </Worker/Looks/dark>
             }
             def Cube "Part_00014" (prepend apiSchemas = ["MaterialBindingAPI"])
@@ -200,6 +207,7 @@ def Xform "Worker"
                 double3 xformOp:scale = (0.13, 0.135, 0.5)
                 uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
                 color3f[] primvars:displayColor = [(0.013473, 0.046149, 0.108711)]
+                custom bool rf:occluder = true
                 rel material:binding = </Worker/Looks/navy>
             }
             def Sphere "Part_00018" (prepend apiSchemas = ["MaterialBindingAPI"])
@@ -209,6 +217,7 @@ def Xform "Worker"
                 double3 xformOp:scale = (0.14, 0.125, 0.17)
                 uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
                 color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
+                custom bool rf:occluder = true
                 rel material:binding = </Worker/Looks/dark>
             }
             def Cylinder "Part_00019" (prepend apiSchemas = ["MaterialBindingAPI"])
@@ -230,6 +239,7 @@ def Xform "Worker"
                 double3 xformOp:scale = (0.15, 0.145, 0.18)
                 uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
                 color3f[] primvars:displayColor = [(0.013473, 0.046149, 0.108711)]
+                custom bool rf:occluder = true
                 rel material:binding = </Worker/Looks/navy>
             }
         }
@@ -242,6 +252,7 @@ def Xform "Worker"
             double3 xformOp:scale = (0.29, 0.39, 0.64)
             uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
             color3f[] primvars:displayColor = [(0.666117, 0.84337, 0.041452)]
+            custom bool rf:occluder = true
             rel material:binding = </Worker/Looks/lime>
         }
         def Cylinder "Part_00022" (prepend apiSchemas = ["MaterialBindingAPI"])
@@ -284,6 +295,7 @@ def Xform "Worker"
             double3 xformOp:scale = (0.243, 0.233, 0.31)
             uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
             color3f[] primvars:displayColor = [(0.425905, 0.14198, 0.065754)]
+            custom bool rf:occluder = true
             rel material:binding = </Worker/Looks/skin>
         }
         def Sphere "Part_00026" (prepend apiSchemas = ["MaterialBindingAPI"])
@@ -396,7 +408,6 @@ def Xform "Worker"
             double3 xformOp:scale = (0.45, 0.56, 1.84)
             uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
             color3f[] primvars:displayColor = [(0.006041, 0.016988, 0.031551)]
-            custom bool rf:occluder = true
             token visibility = "invisible"
         }
         def Xform "Tag"

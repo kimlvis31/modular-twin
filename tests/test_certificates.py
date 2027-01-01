@@ -20,6 +20,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from common.contracts import FRAME
 from common.protocol import Client
 from viewer.hour_remote import registered_targets
+from tls_fixture import TEST_CLIENT
 
 
 @unittest.skipUnless(os.getenv("MT_TEST_DIR") and certs.OPENSSL, "set MT_TEST_DIR and MT_OPENSSL")
@@ -94,7 +95,7 @@ class Certificates(unittest.TestCase):
                                        worker_signature="wrong", ticks_per_window=1, physics_hz=60)
                         with self.assertRaisesRegex(RuntimeError, "ENGINE_FAILED"):
                             Client(sock, "mismatch", "sim").call("open", payload=payload)
-                client = [sys.executable, "-B", ROOT / "src/main.py", "--simulate",
+                client = [sys.executable, "-B", *TEST_CLIENT, "--simulate",
                           "--remote", "127.0.0.1", "--port", line.split()[-1]]
                 result = subprocess.run(client, cwd=ROOT, env=env, capture_output=True, timeout=45)
                 self.assertEqual(result.returncode, 0, result.stderr)

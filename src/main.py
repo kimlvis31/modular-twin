@@ -37,12 +37,37 @@ def arguments(argv=None):
     action.add_argument("--list-modules", action="store_true")
     action.add_argument("--simulate", action="store_true")
     action.add_argument("--compare", action="store_true", help="run fixed then adaptive")
+    action.add_argument("--export-physical",action="store_true",help="Save a lossless base motion recording")
+    action.add_argument("--batch",choices=("physical","sensors"),help="Simulate from a physical or sensor recording")
+    p.add_argument("--reception-model",choices=("ideal","realistic"),
+                   help="Batch physical reception (default ideal). Sensor journals inherit it.")
+    p.add_argument("--condition",help="Source seed/policy for a multi-condition sensor recording")
+    p.add_argument("--input", type=Path, help="Read-only physical SQLite or complete event journal")
+    p.add_argument("--reuse-channels", type=Path, help="Reuse matching absolute-time paths from a completed run")
+    p.add_argument("--async-storage",action="store_true",help="Overlap one SQLite transaction with the next Batch window")
+    p.add_argument("--predict-grants",action="store_true",
+                   help="Opt in to the previous bounded success forecast for realistic reception")
+    p.add_argument("--worker-target",help="Start one registered Isaac worker via its SSH alias")
+    p.add_argument("--interactive",action="store_true",
+                   help="Drive a base schedule in lockstep using the physics worker")
+    p.add_argument("--actuation",choices=("risk","observe"),
+                   help="Brake on high risk or monitor the same route without intervention")
+    p.add_argument("--time-parallel",action="store_true",help="Overlap PHY work across slots and adjacent windows of one base policy")
+    p.add_argument("--serial", action="store_true", help="Sequential condition reference")
+    from radio.device import FREQUENCY_MODELS, MAX_SUBBANDS
+    p.add_argument("--frequency-model",choices=tuple(FREQUENCY_MODELS),
+                   help="Sionna RT frequency evaluation for physical base scenarios (default center)")
+    p.add_argument("--subbands",type=int,metavar="N",help="Equal-width intervals for the subband model")
+    p.add_argument("--rt-workers", type=int, choices=(1,2,3,4), default=None, help="Independent CUDA scenes")
+    action.add_argument("--rt-capture",action="store_true",help="Run the base schedule MAC and record actual TX events")
+    p.add_argument("--site",choices=("a2_base","a3_base","a5_base"),help="Base site for export or event simulation")
+    p.add_argument("--output",type=Path,help="New SQLite recording or event journal")
     action.add_argument("--warehouse", type=Path, nargs="?", const=ROOT/"scenarios/warehouse/a03.json")
-    action.add_argument("--replay", type=Path, help="Open a saved .mtr in the desktop viewer")
+    action.add_argument("--replay", type=Path, help="Open a SQLite journal or legacy .mtr recording")
     action.add_argument("--render-run",type=Path,help="Render committed SQLite frames to --record")
     action.add_argument("--watch-run",type=Path,help="Watch the latest committed SQLite frame via Isaac")
     p.add_argument("--first",type=int,default=0,help="First step in SQLite replay")
-    p.add_argument("--count",type=int,help="Window count (replay and .mtr default to 2400, MP4 defaults to all)")
+    p.add_argument("--count",type=int,help="Window count for a bounded replay or export")
     p.add_argument("--mp4",type=Path,help="Encode selected windows from --render-run")
     p.add_argument("--parquet",type=Path,help="Export all per-link metrics from --render-run")
     p.add_argument("--journal",type=Path,help="Store committed windows and recoverable state in SQLite")
@@ -60,16 +85,31 @@ def arguments(argv=None):
     action.add_argument("--replay-hour", type=Path, help="Open a saved warehouse hour folder in the desktop viewer")
     p.add_argument("--hour-output", type=Path, help="New folder for the USD animation and ledgers")
     action.add_argument("--validate-links", type=Path)
+    p.add_argument("--schedule", choices=("a2_base","a3_base","a5_base","a02_hour","a03_hour","a05_hour","a03_people/COL","a03_people/CTD"),
+                   help="Run the saved schedule from outputs for its full duration by default")
+    from radio.rt_options import add_arguments, validate
+    add_arguments(p)
+    p.add_argument("--storage", choices=("COL","CTD"), help="A03 People storage policy")
+    p.add_argument("--start-s", type=int, help="Warehouse schedule offset in seconds")
+    p.add_argument("--seconds", type=int, help="Recorded warehouse duration in seconds")
     p.add_argument("--plan-only", action="store_true")
     p.add_argument("--dashboard", type=Path)
     p.add_argument("--desktop", action="store_true", help="Open the native viewer after the warehouse run")
-    p.add_argument("--record", type=Path, help="Save a .mtr for offline desktop replay")
+    p.add_argument("--record", type=Path, help="Save a full .sqlite journal or export a legacy .mtr")
     p.add_argument("--camera", action="store_true", help="Capture Isaac Sim frames for replay")
     p.add_argument("--view", action="store_true", help="Render warehouse playback in Isaac Sim")
     p.add_argument("--scenario", type=Path, default=ROOT / "docs/uwb.scenario.json")
     p.add_argument("--physics", choices=VERSIONS, default="linear")
-    p.add_argument("--radio", choices=["geometry", "matlab"], default="geometry")
-    p.add_argument("--channel", choices=["ideal", "los", "nlos", "auto"], default="ideal")
+    p.add_argument("--uwb-gpu",action="store_true",
+                   help="Use the local GPU for DWM3001CDK receiver FFTs (experimental)")
+    p.add_argument("--uwb-gpu-batch",action="store_true",
+                   help="Group independent DWM3001CDK GPU receiver FFTs within one phase (experimental)")
+    p.add_argument("--matlab-batch-size",type=int,choices=(1,2,4,8),
+                   help="Maximum grants per MATLAB call in parallel Fixed Ideal (4 for four engines, otherwise 2)")
+    p.add_argument("--matlab-engines",type=int,choices=range(1,9),
+                   help="Local MATLAB sessions for independent warehouse packets (default 1)")
+    p.add_argument("--radio", choices=["matlab"], default="matlab", help=argparse.SUPPRESS)
+    p.add_argument("--channel", choices=["ideal", "los", "nlos", "auto"])
     p.add_argument("--receiver", choices=["peak", "early", "adaptive"], default="peak")
     p.add_argument("--policy", choices=["adaptive", "fixed"])
     p.add_argument("--delay-ms", type=int, default=5)
@@ -78,12 +118,103 @@ def arguments(argv=None):
     p.add_argument("--port", type=int, default=5607)
     p.add_argument("--trace", type=Path, help="create a new evaluation-only JSONL file")
     args = p.parse_args(argv)
+    rt_options = validate(p,args)
+    if args.frequency_model and not (args.batch=="physical" or args.rt_capture or
+            (args.warehouse and args.schedule in ("a2_base","a3_base","a5_base"))):
+        p.error("--frequency-model requires a physical base schedule")
+    if args.subbands is not None and (args.frequency_model!="subband" or not 1<=args.subbands<=MAX_SUBBANDS):
+        p.error(f"--subbands requires --frequency-model subband and 1..{MAX_SUBBANDS} intervals")
+    if args.reception_model and not (args.batch=="physical" or
+            (args.warehouse and args.schedule in ("a2_base","a3_base","a5_base"))):
+        p.error("Select a physical Batch input for --reception-model")
+    if args.batch=="physical" and not args.reception_model:
+        args.reception_model = "ideal"
+    if args.reception_model=="ideal" and not args.sensing:
+        args.sensing = "fixed"
+    if args.worker_target and (not args.interactive or args.remote or args.physics!="isaac"):
+        p.error("--worker-target requires Interactive with --physics isaac and no --remote")
+    if args.actuation and not args.interactive:
+        p.error("--actuation requires --interactive")
+    if args.interactive:
+        if (args.schedule not in ("a2_base","a3_base","a5_base") or not args.warehouse
+                or not args.journal or args.sensing=="both" or args.batch or args.rt_capture
+                or args.reuse_channels or args.time_parallel
+                or args.rt_workers not in (None,1) or args.matlab_engines not in (None,1)
+                or args.desktop or args.camera or args.record or args.dashboard or args.plan_only):
+            p.error("Interactive requires a single base schedule and a journal. "
+                    "Use one policy and one worker without precomputation.")
+        args.sensing = args.sensing or "fixed"
+        args.reception_model = args.reception_model or "realistic"
+        args.actuation = args.actuation or "risk"
+    full = args.reception_model=="ideal" and args.sensing=="fixed" and not args.interactive
+    if args.rt_workers is None:
+        args.rt_workers = 2 if full and not args.serial else 1
+    if args.rt_workers>2 and not full:
+        p.error("Three or four RT workers require Fixed Ideal")
+    if args.async_storage and not (args.batch or args.rt_capture):
+        p.error("--async-storage requires --batch or --rt-capture")
+    if args.condition and args.batch!="sensors":
+        p.error("--condition selects the source for --batch sensors")
+    if args.export_physical:
+        if not args.site or not args.output or args.input or args.reuse_channels or args.resume:
+            p.error("Use --export-physical --site a3_base --output FILE")
+    elif args.batch:
+        if not args.input or not args.output or args.site or args.schedule or args.journal or args.storage:
+            p.error("Use --batch physical|sensors --input FILE --output NEW_FILE")
+        if args.batch=="sensors" and (args.channel not in (None,"auto") or args.seconds is not None or args.start_s is not None or
+                args.dwm_channel or rt_options or args.reuse_channels or args.uwb_gpu or
+                args.uwb_gpu_batch or args.matlab_engines or args.rt_workers>1 or args.serial):
+            p.error("Sensor input preserves its entire recorded interval and radio configuration")
+        args.warehouse = ROOT/"scenarios/warehouse/a03_people.json"
+        args.journal = args.output
+    elif args.rt_capture:
+        if args.schedule or args.journal or args.storage or not args.output:
+            p.error("Use --rt-capture --site a3_base --output FILE and optional --start-s/--seconds")
+        args.warehouse = ROOT/"scenarios/warehouse/a03_people.json"
+        args.schedule = args.site or "a3_base"
+        args.journal = args.output
+        if args.seconds is None:
+            args.seconds = 1
+    elif args.output or args.site:
+        p.error("Use --export-physical, --rt-capture or --batch with --output")
+    if (args.input and not args.batch) or ((args.reuse_channels or args.serial or args.rt_workers>1)
+            and not (args.batch=="physical" or args.rt_capture or args.schedule in ("a2_base","a3_base","a5_base"))):
+        p.error("Select a base communication run for RT options and --batch for --input")
+    if args.predict_grants and (not args.time_parallel or args.reception_model!="realistic"):
+        p.error("--predict-grants requires --time-parallel and realistic reception")
+    if args.matlab_batch_size and not (full and args.time_parallel):
+        p.error("--matlab-batch-size requires Fixed Ideal with --time-parallel")
+    engine_limit = 4 if full else 2
+    if args.time_parallel and (not (args.batch=="physical" or args.rt_capture or
+            args.schedule in ("a2_base","a3_base","a5_base")) or args.serial or args.sensing=="both"
+            or args.uwb_gpu_batch or args.uwb_gpu or (args.matlab_engines or 1)>engine_limit):
+        p.error(f"--time-parallel requires one base policy, 1-{engine_limit} CPU MATLAB engines and no --serial")
+    if args.serial and args.rt_workers>1:
+        p.error("Use a single RT worker for the serial reference")
+    if args.uwb_gpu_batch:
+        args.uwb_gpu = True
+    if args.uwb_gpu and not args.warehouse:
+        p.error("Use --uwb-gpu with --warehouse")
+    if args.matlab_engines and not args.warehouse:
+        p.error("Use --matlab-engines with --warehouse")
+    if args.schedule and (not args.warehouse or args.storage):
+        p.error("Use --schedule with --warehouse and without --storage")
+    if rt_options and not (args.batch=="physical" or args.schedule in ("a2_base","a3_base","a5_base")):
+        p.error("RT options require a base schedule or Batch physical input")
+    if args.channel is None:
+        args.channel = "auto" if args.warehouse else "los" if args.compare or args.simulate else "ideal"
     if (args.assign or args.sensing) and not args.warehouse:
         p.error("--assign and --sensing require --warehouse")
     if args.compare_receivers or args.bern or args.fit_materials:
         args.dwm_channel = args.dwm_channel or 5
     elif args.dwm_channel and not args.warehouse:
         p.error("Select a DWM3001CDK experiment with --dwm-channel")
+    if (args.storage or args.seconds is not None or args.start_s is not None) and not args.warehouse:
+        p.error("Use --storage, --seconds and --start-s with --warehouse")
+    if args.warehouse and args.record and args.record.suffix.lower() in (".sqlite",".db"):
+        if args.journal:
+            p.error("Specify a single SQLite recording path")
+        args.journal, args.record = args.record, None
     if (args.resume or args.reconnect) and (not args.journal or args.trace):
         p.error("Recovery requires --journal without --trace")
     if args.reconnect<0 or (args.journal and (not args.warehouse or args.plan_only)):
@@ -103,7 +234,7 @@ def arguments(argv=None):
         if not (args.a03_hour or args.site_hour) and args.hour_output:
             p.error("--hour-output requires --a03-hour or --site-hour")
         if (args.camera or args.dashboard or args.record or args.view or args.trace or args.plan_only
-                or args.physics != "linear" or args.radio != "geometry" or args.policy or args.remote
+                or args.physics != "linear" or args.policy or args.remote
                 or args.channel != "ideal" or args.drop_every):
             p.error("Use a warehouse replay builder with --desktop and/or --hour-output, or --replay-hour FOLDER alone.")
         return args
@@ -216,6 +347,16 @@ def main():
         sys.exit("Modular Twin requires 64-bit Python 3.12. Check your .venv.")
     print(f"Modular Twin | Python {platform.python_version()} (64-bit)")
     print(f"Interpreter: {sys.executable}")
+    rt_commands = {"--rt-scan":"radio.rt_capture", "--rt-rebuild":"radio.rt_rebuild"}
+    if len(sys.argv)>1 and sys.argv[1] in rt_commands:
+        import subprocess
+        rt = ROOT / ".venv-rt" / ("Scripts/python.exe" if sys.platform=="win32" else "bin/python")
+        if not rt.is_file():
+            sys.exit("Install the optional RT environment first. See docs/rt-capture.md.")
+        import os
+        result = subprocess.run([str(rt), "-P", "-s", "-B", "-m", rt_commands[sys.argv[1]], *sys.argv[2:]],
+                                env=dict(os.environ, PYTHONPATH=str(ROOT / "src")))
+        sys.exit(result.returncode)
     args = arguments()
     if args.viewer_run and args.warehouse:
         # The UI owns stdin for this child. Closing that pipe requests a clean stop.
@@ -273,7 +414,10 @@ def main():
         elif args.replay:
             from viewer.studio import load_record
             from viewer.desktop import show
-            if args.replay.suffix.lower()==".mtr":
+            if not args.first and args.count is None:
+                from viewer.library import show as show_library, open_record
+                show_library(lambda: open_record(args.replay), args.replay)
+            elif args.replay.suffix.lower()==".mtr":
                 show(load_record(args.replay), args.replay)
             else:
                 from storage.journal import replay
@@ -294,11 +438,19 @@ def main():
                 result = (bern(args.bern,measure,profile,args.dwm_channel) if args.bern else
                           compare(measure,profile,[31,53,79,101],args.dwm_channel))
                 print(json.dumps(result,indent=2,allow_nan=False))
+        elif args.export_physical:
+            from storage.physical import export
+            print(json.dumps(export(args.site,args.output),indent=2))
         elif args.verify_journal:
             from storage.journal import audit_journal
             print(json.dumps(audit_journal(args.verify_journal),indent=2))
         elif args.warehouse or args.audit_data or args.validate_links:
             from controller.experiment import launch
+            if args.warehouse and not args.plan_only and not args.journal:
+                outputs = ROOT / "outputs"
+                outputs.mkdir(parents=True,exist_ok=True)
+                args.journal = outputs / f"{args.warehouse.stem}-{uuid.uuid4().hex[:12]}.sqlite"
+                print(f"Recording: {args.journal}", file=sys.stderr)
             print(json.dumps(launch(args), indent=2, allow_nan=False))
         elif args.list_modules:
             for module_id, spec in discover().items():

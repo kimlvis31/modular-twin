@@ -15,7 +15,7 @@ version, compatible worker code and hashes of the packaged files.
 
 From the Full directory, run `setup/setup.bat` then `run.bat --simulate`
 on Windows, or `sh setup/setup.sh` then `sh run.sh --simulate` on Linux.
-This reference crossing uses linear motion and geometry without external data.
+This reference crossing uses linear motion and requires MATLAB for UWB ranging.
 For a local Isaac worker set `ISAAC_ROOT` to its standalone installation.
 
 ## Certificate setup

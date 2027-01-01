@@ -20,6 +20,52 @@ ENGINES = os.environ.get("MT_TEST_ENGINES")=="1"
 
 
 class Dwm(unittest.TestCase):
+    def test_gpu_selection(self):
+        from controller.experiment import launch
+        self.assertFalse(arguments(["--warehouse",str(DWM)]).uwb_gpu)
+        self.assertTrue(arguments(["--warehouse",str(DWM),"--uwb-gpu"]).uwb_gpu)
+        batch = arguments(["--warehouse",str(DWM),"--uwb-gpu-batch"])
+        self.assertTrue(batch.uwb_gpu and batch.uwb_gpu_batch)
+        with self.assertRaisesRegex(ValueError,"DWM3001CDK"):
+            launch(arguments(["--warehouse",str(DEFAULT),"--uwb-gpu","--plan-only"]))
+
+    @unittest.skipUnless(os.environ.get("MT_TEST_GPU")=="1","set MT_TEST_GPU=1 on a MATLAB GPU host")
+    def test_gpu_receiver(self):
+        import time
+        opts = dict(settings(DWM)["radio_profile"],paths=[],direct=1.,payload_seed=11,
+                    block_seed=31,noise_seed=27,snr_db=24,mode="ray")
+        cases = [{},dict(inject_bad_crc=True),dict(direct=0.),dict(direct=0.,paths=[
+            dict(length_m=7.8,gain=.55)]),dict(paths=[dict(length_m=8.,gain=.9,phase_rad=-1.8)])]
+        jobs = [(5.,"los",dict(opts,channel_number=ch)|change)
+                for ch in (5,9) for change in cases]
+        results = []
+        for gpu,batch in ((False,False),(True,False),(True,True)):
+            with ranging("matlab","auto","adaptive",1,gpu,batch) as measure:
+                self.assertEqual(bool(measure.runtime.get("gpu_batch")),batch)
+                self.assertEqual(bool(measure.runtime.get("gpu_fft")),gpu)
+                measure.packets(jobs)
+                measure.cache_clear()
+                start = time.perf_counter()
+                results.append(measure.packets(jobs))
+                print("GPU FFT",gpu,"matrix",batch,"warm batch seconds",time.perf_counter()-start)
+                if batch:
+                    # Each channel has five inputs including a missing signal.
+                    self.assertEqual(measure.calls["gpu_batches"],2)
+                    self.assertEqual(measure.calls["gpu_columns"],8)
+                self.assertEqual(measure.cache_info().misses,len(jobs))
+        self.assertEqual([p["status"] for p in results[0][:3]],["ok","crc","no_signal"])
+        for candidate in results[1:]:
+            for cpu,gpu in zip(results[0],candidate,strict=True):
+                self.assertEqual(cpu.keys(),gpu.keys())
+                for key,value in cpu.items():
+                    if key in {"tof_ns","first_ns","training_nmse","score","cir_i","cir_q"}:
+                        pairs = zip(value,gpu[key],strict=True) if isinstance(value,list) else [(value,gpu[key])]
+                        for x,y in pairs:
+                            self.assertTrue(math.isclose(x,y,abs_tol=1e-8,rel_tol=1e-10),(key,x,y))
+                    else:
+                        self.assertEqual(value,gpu[key],key)
+        self.assertTrue(all("gpu_fft" not in opts for _,_,opts in jobs))
+
     def test_material_calibration(self):
         from radio.calibration import fit
         import io

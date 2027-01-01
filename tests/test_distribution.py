@@ -10,7 +10,7 @@ import unittest
 from uuid import uuid4
 from zipfile import ZipFile
 
-from tls_fixture import issue_certificates
+from tls_fixture import issue_certificates, TEST_CLIENT
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
@@ -91,7 +91,7 @@ class Distribution(unittest.TestCase):
             output = run(root / python, "-B", "src/main.py", "--list-modules", cwd=root)
             self.assertIn("p1", output)
         full = folder / "full"
-        run(full / python, "-B", "src/main.py", "--simulate", cwd=full)
+        run(full / python, "-B", *TEST_CLIENT, "--simulate", cwd=full)
         worker = folder / "worker"
         run(sys.executable, "-B", "-S", "src/physics_worker.py", "--help", cwd=worker)
         # Installed signatures must agree, and edited worker code must change the digest.
@@ -134,7 +134,7 @@ class Distribution(unittest.TestCase):
             try:
                 line = server.stdout.readline()
                 self.assertIn("Worker listening", line)
-                run(control / python, "-B", "src/main.py", "--simulate", "--remote", "localhost",
+                run(control / python, "-B", *TEST_CLIENT, "--simulate", "--remote", "localhost",
                     "--port", line.split()[-1], cwd=control, env=env)
                 self.assertEqual(server.wait(timeout=15), 0)
             finally:

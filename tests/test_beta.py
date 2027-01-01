@@ -107,8 +107,8 @@ class Beta(unittest.TestCase):
         cfg = settings(BETA)
         cfg.pop("radio_profile")
         cfg.update(seconds=2)
-        args = arguments(["--warehouse","--journal",str(path)])
-        reference = experiment(cfg,arguments(["--warehouse"]))
+        args = arguments(["--warehouse","--channel","ideal","--journal",str(path)])
+        reference = experiment(cfg,arguments(["--warehouse","--channel","ideal"]))
         original = Physics.step
         def interrupt(world,inputs):
             if world.interval[0]==7:

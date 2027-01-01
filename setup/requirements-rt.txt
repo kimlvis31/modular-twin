@@ -1,0 +1,7 @@
+# Optional, isolated Python 3.12 environment for offline warehouse radio capture.
+sionna-rt==2.2.1
+mitsuba==3.9.1
+drjit==1.5.0
+numpy==2.6.0
+
+usd-core==25.11

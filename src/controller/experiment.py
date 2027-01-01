@@ -1,8 +1,10 @@
 """Paired experiments. Each condition consumes exactly the same physical samples."""
 
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 import csv
 import platform
+import ssl
 from importlib.metadata import PackageNotFoundError, version
 import json
 import math
@@ -12,6 +14,7 @@ import time
 import uuid
 
 from controller.session import Physics
+from controller import batch
 from controller.connection import connection
 from common.contracts import FRAME
 from common.version import VERSIONS, worker_signature
@@ -34,12 +37,15 @@ def settings(path):
     cfg = json.loads(Path(path).read_text(encoding="utf-8-sig"), object_pairs_hook=unique)
     encode(cfg)
     required = json.loads(DEFAULT.read_text(encoding="utf8")).keys()
-    optional = {"timing","graph","motion","propagation","radio_profile","mac","attempt_budget","device","run_attempt_budget"}
+    optional = {"storage","timing","graph","motion","propagation","radio_profile","mac","attempt_budget","device","run_attempt_budget"}
     check(required <= cfg.keys() <= required | optional
           and cfg["format"] == "mt.warehouse.v1", "Settings format")
     for key,lo,hi in (("start_s",0,86400),("seconds",1,86400),("slots",1,8),
                       ("fleet",1,8),("people",1,8),("retries",0,7),("delay_ms",0,60000)):
         check(type(cfg[key]) is int and lo <= cfg[key] <= hi, key)
+    if cfg["jobs"] == "a03_people":
+        check(cfg.get("storage") in ("COL","CTD") and cfg["fleet"] == 4 and cfg["people"] == 8
+              and cfg["assets"] == "library" and not cfg.get("motion"), "A03 People settings")
     check(cfg["assets"] in ("procedural","library"),"Asset source")
     check(cfg["rate_hz"] in (5,10,15,20,30,60) and type(cfg["rate_hz"]) is int,"Decision frequency")
     for key in ("seeds","policies"):
@@ -120,32 +126,87 @@ def check_cancelled(args):
         raise RuntimeError("Simulation cancelled")
 
 
+def make_scene(cfg,source=None):
+    if source is not None:
+        from environments.warehouse.people import adapt_schedule
+        scene = adapt_schedule(cfg,source)
+    elif cfg["jobs"] in ("a03_people","schedule"):
+        from environments.warehouse.people import people_scene
+        scene = people_scene(cfg)
+    else:
+        scene = plan(DEFAULT_DATA,cfg["fleet"],cfg["jobs"],cfg["people"],cfg["assets"],
+                     parking_mode=(cfg.get("motion") or {}).get("parking","original"))
+        configure(scene,cfg.get("motion"))
+    attach(scene,cfg)
+    radio = scene["radio_scene"]
+    if cfg.get("schedule_id") in ("a2_base","a3_base","a5_base"):
+        from environments.warehouse.usd_assets import hashes,tag_mount
+        scene["usd_assets"] = hashes(scene["schedule"]["site"])
+        x,y,z = tag_mount()
+        radio["mounts"]["tag"] = [x,y,z-.9]
+    radio["modules"] = {}
+    for body in scene["tracks"]:
+        truck = body.startswith("forklift")
+        if truck and "schedule" in scene:
+            from environments.warehouse.base import ROOF
+            for i,(x,y,z) in enumerate(scene["schedule"].get("anchors_m",ROOF),1):
+                radio["modules"][f"{body}_a{i}"] = dict(device=body,name=f"Anchor {i}",
+                                                        mount_m=[x,y,z-.75])
+            continue
+        radio["modules"][body] = dict(device=body, name="Anchor 1" if truck else "Tag 1",
+                                      mount_m=radio["mounts"]["front" if truck else "tag"])
+    return scene
+
+
 def experiment(cfg, args, output=None):
     check_cancelled(args)
-    check("radio_profile" not in cfg or args.radio=="matlab","radio_profile requires --radio matlab")
+    check(args.radio=="matlab", "MATLAB is required for UWB ranging")
     check(not cfg.get("radio_profile") or args.channel!="ideal",
           "Choose --channel auto, los or nlos for a waveform profile")
     check(not cfg.get("propagation") or cfg.get("radio_profile") or cfg.get("mac"),
           "Propagation needs a radio profile or SINR MAC")
-    check(args.radio=="matlab" or args.receiver=="peak","Receiver mode requires MATLAB")
     check(not cfg.get("radio_profile") or cfg.get("mac"),"Packet receiver requires MAC")
     check(not (args.radio=="matlab" and args.channel!="ideal" and cfg.get("mac") and
                not cfg.get("radio_profile")),"Waveform MAC requires a receiver profile")
+    temporal = getattr(args,"time_parallel",False)
+    if temporal:
+        check(cfg.get("rt_events") and not getattr(args,"sensor_source",None)
+              and cfg["mac"]["parallel_limit"]==1 and len(cfg["seeds"])==len(cfg["policies"])==1
+              and args.channel=="auto", "Time parallelism requires a single base condition with isolated slots")
     specs = resolve(cfg["modules"],cfg.get("graph"))
-    scene = plan(DEFAULT_DATA,cfg["fleet"],cfg["jobs"],cfg["people"],cfg["assets"],
-                     parking_mode=(cfg.get("motion") or {}).get("parking","original"))
-    configure(scene,cfg.get("motion"))
-    attach(scene,cfg)
-    index = scene_index(scene)
+    people = cfg["jobs"] in ("a03_people","schedule")
+    paired = bool(cfg["fleet"] and cfg["people"])
+    live = getattr(args,"interactive",False)
+    check(not people or live or (args.physics == "linear" and not args.remote and not args.view),
+          "A03 People uses local scheduled motion. Select Isaac Sim in Replay.")
+    sensors = getattr(args,"sensor_source",None)
+    scene = sensors.scene if sensors else make_scene(cfg,getattr(args,"motion_source",None))
+    index = scene_index(scene) if scene["scene_id"] == "a03" else (None,{})
+    if people:
+        from environments.warehouse.people import PeopleTimeline
+        index = PeopleTimeline(scene), index[1]
+    window_type = Window
+    if people:
+        from environments.warehouse.people import MountedWindow
+        window_type = MountedWindow
+    if live or (sensors and cfg.get("interactive")):
+        from controller.interactive import Control, LiveWindow
+        if live:
+            control = Control(scene,cfg["interactive"])
+        window_type = LiveWindow
     timeline = index[0]
     p = {k:cfg[k] for k in ("fleet","people","jobs","start_s","assets")}
-    p.update(scene_id="a03",radio_scene=scene["radio_scene"],view=args.view,motion=cfg.get("motion"))
+    p.update(scene_id=scene["scene_id"],radio_scene=scene["radio_scene"],view=args.view,motion=cfg.get("motion"))
+    if live:
+        p.update(interactive=cfg["interactive"],recorded_scene=scene)
     n = 60//cfg["rate_hz"]
     steps = cfg["seconds"]*cfg["rate_hz"]
     clock = dict(physics_hz=60,ticks_per_window=n,windows=steps)
+    if cfg.get("rt_events"):
+        clock.update(radio_trigger="mac_tx",schedule_origin_ns=cfg["start_s"]*10**9,
+                     controller_hz=cfg["rate_hz"])
     params = dict(clock=clock,profile=p,frame=FRAME,seed=cfg["seeds"][0])
     check(args.physics=="isaac" or not args.view,"--view requires Isaac Sim")
-    check(args.radio=="matlab" or args.channel=="ideal","Select MATLAB for channel simulation")
     remote = (args.remote,args.port) if args.remote else None
     run_id = "w"+uuid.uuid4().hex
     code = {f.relative_to(PROJECT).as_posix():fingerprint(f) for part in ("src","modules")
@@ -154,7 +215,21 @@ def experiment(cfg, args, output=None):
                 modules={k:v.metadata for k,v in specs.items()}, clock=clock, code=code,
                 physics=args.physics,radio=args.radio,channel=args.channel,receiver=args.receiver)
 
-    visual = args.dashboard or args.desktop or args.record
+    if cfg.get("rt_events"):
+        meta["execution"] = dict(mode="batch",reception_model=cfg.get("reception_model","realistic"),input="sensors" if sensors else "physical",
+                                 serial=getattr(args,"serial",False),rt_workers=getattr(args,"rt_workers",1))
+        if live:
+            meta["execution"].update(mode="interactive",input="worker")
+        if temporal:
+            meta["execution"]["time_parallel"] = True
+        if sensors:
+            meta["execution"].update(source=sensors.identity,condition=args.condition)
+            meta["radio"] = "recorded"
+            clock["radio_trigger"] = "recorded_reports"
+        elif getattr(args,"physical_meta",None):
+            meta["execution"]["physical"] = args.physical_meta
+    journal_view = args.desktop and args.journal and not args.camera
+    visual = args.dashboard or (args.desktop and not journal_view) or args.record
     frames = []
     stride = max(1,math.ceil(steps/2400))
     # Only sampled visual exports need an extra snapshot. A receipt may refer
@@ -170,7 +245,19 @@ def experiment(cfg, args, output=None):
                 frame["server_inputs"] = inputs
             frames.append(frame)
 
-    mode_name = args.physics+" / "+args.radio+" / "+args.channel
+    mode_name = args.physics+" / "+args.radio+" / "+args.channel if paired else "No UWB links"
+    if cfg.get("rt_events"):
+        mode_name = ("Batch / Recorded sensors (fixed traffic)" if sensors
+                     else "Batch / "+mode_name+" / Sionna RT (TX events)")
+        if live:
+            mode_name = f"Interactive / {args.physics} / {args.actuation} / Sionna RT"
+        mode_name += " / " + meta["execution"]["reception_model"].title()
+        plan = cfg["rt_events"].get("frequency_plan")
+        if plan:
+            from radio.device import FREQUENCY_MODELS
+            mode_name += " / " + FREQUENCY_MODELS[plan["model"]]
+            if plan["model"]=="subband":
+                mode_name += f" ({len(plan['frequencies_hz'])})"
     path_hash = TraceHash()
     trace_hash = TraceHash()
     def write(value):
@@ -181,7 +268,60 @@ def experiment(cfg, args, output=None):
     with ExitStack() as stack:
         from viewer.studio import options
         check_cancelled(args)
-        measure = stack.enter_context(ranging(args.radio,args.channel,args.receiver))
+        staged = cfg.get("ideal_schedule") and not sensors
+        prepared = False
+        pre = None
+        if staged:
+            from controller.propagation import precompute
+            check(args.journal and cfg.get("rt_events") and len(cfg["seeds"])==1
+                  and cfg["mac"]["parallel_limit"]==1,"Fixed Ideal requires a single isolated Batch journal")
+            planner = Network(cfg,specs,"fixed",cfg["seeds"][0],scene,stack,None,args.channel)
+            clock["radio_trigger"] = cfg["ideal_schedule"]
+            with ExitStack() as rt_stack:
+                paths = batch.Paths(cfg,scene,args,rt_stack,code)
+                if paths.source:
+                    meta["execution"]["channels"] = paths.source.identity
+                identity = digest([meta,paths.runtime])
+                prepared,pre = precompute(planner,steps,paths,args,identity,lambda:check_cancelled(args))
+            check_cancelled(args)
+        measure = None
+        receivers = []
+        if paired and not sensors:
+            count = getattr(args,"matlab_engines",None)
+            if temporal and (count or 1)>2:
+                check(staged and count<=4,"Three or four time workers require Fixed Ideal")
+                # Each receiver owns its session, cache and counters. On partial
+                # startup failure, join all launches before closing their stacks.
+                owners = [stack.enter_context(ExitStack()) for _ in range(count)]
+                def start_receiver(owner):
+                    return owner.enter_context(ranging(args.radio,args.channel,args.receiver,1))
+                with ThreadPoolExecutor(count) as startup:
+                    receivers = list(startup.map(start_receiver,owners))
+                measure = receivers[0]
+            else:
+                measure = stack.enter_context(ranging(args.radio,args.channel,args.receiver,
+                    1 if temporal else count,getattr(args,"uwb_gpu",False),getattr(args,"uwb_gpu_batch",False)))
+                receivers = [measure]
+                if temporal and count==2:
+                    receivers.append(stack.enter_context(ranging(args.radio,args.channel,args.receiver,1)))
+        if paired and not sensors and cfg.get("rt_events"):
+            measure.tracer = paths if staged else batch.Paths(cfg,scene,args,stack,code)
+            if measure.tracer.source:
+                meta["execution"]["channels"] = measure.tracer.source.identity
+            if temporal:
+                from controller.temporal import Timeline, ConfirmedTimeline
+                confirmed = "reception_model" in cfg and not getattr(args,"predict_grants",False)
+                scheduler = ConfirmedTimeline if confirmed else Timeline
+                meta["execution"]["scheduler"] = "confirmed" if confirmed else "forecast"
+                measure.temporal = scheduler(measure.tracer,receivers,steps,stack)
+                if staged:
+                    limit = getattr(args,"matlab_batch_size",None)
+                    measure.temporal.batch_size = limit or (4 if len(receivers)==4 else 2)
+                    meta["execution"]["matlab_batch_size"] = measure.temporal.batch_size
+                    measure.temporal.stats["matlab_batch_size"] = measure.temporal.batch_size
+                measure.runtime["engines"] = len(receivers)
+            measure.batch_slots = False
+            measure.runtime.update(batch_slots=False,rt=measure.tracer.runtime)
         packages = {}
         for name in ("PySide6-Essentials","pyarrow","imageio-ffmpeg"):
             try:
@@ -196,27 +336,49 @@ def experiment(cfg, args, output=None):
         journal = None
         if args.journal:
             header = dict(run_id=run_id,manifest_id=mid,manifest=meta,scene=scene,options=options(cfg["modules"]),mode=mode_name)
-            journal = Journal(args.journal,args.resume,header)
+            journal = Journal(args.journal,prepared if staged else args.resume,header,
+                              background=getattr(args,"async_storage",False),prepared=bool(staged))
             stack.callback(journal.close)
+            if staged:
+                paths.sealed = journal.db
             start = journal.start
             run_id = journal.header["run_id"]
             p["resume_step"] = start
         write(dict(kind="open",run_id=run_id,manifest_id=mid,manifest=meta,events=scene["events"]))
-        networks = {f"{seed}/{mode}":Network(cfg,specs,mode,seed,scene,stack,measure,args.channel)
-                    for seed in cfg["seeds"] for mode in cfg["policies"]}
+        network_type = batch.SensorNetwork if sensors else Network
+        if staged:
+            planner.measure = measure
+            networks = {f"{planner.seed}/fixed":planner}
+        else:
+            networks = {f"{seed}/{mode}":network_type(cfg,specs,mode,seed,scene,stack,measure,args.channel)
+                        for seed in cfg["seeds"] for mode in cfg["policies"]} if paired else {}
         if journal:
             journal.recover(networks,path_hash,trace_hash)
+            if live:
+                previous = journal.recover_live(control,n)
+                if previous:
+                    p["drive_state"] = journal.state["live"]["drive"]
+                    window = LiveWindow(scene,previous,cfg["start_s"],index)
         check_cancelled(args)
-        sock = stack.enter_context(connection(args.physics,remote))
-        world = Physics(sock,run_id,"sim",params,args.physics,mid,scene)
-        stack.push(world.finish_session)
+        world = None
+        if live and args.worker_target:
+            from controller.registered import endpoint
+            remote = stack.enter_context(endpoint(args.worker_target))
+        if not people or live:
+            sock = stack.enter_context(connection(args.physics,remote))
+            world = Physics(sock,run_id,"sim",params,args.physics,mid,scene)
+            stack.push(world.finish_session)
+            if live and start:
+                world.last = previous[-len(world.names):]
+        motion = (batch.WorkerMotion(world) if world else
+                  batch.RecordedMotion(timeline,cfg["start_s"],n,sensors))
         ready = time.perf_counter()
-        ping_max = ping_total = world.heartbeat(start)
+        ping_max = ping_total = world.heartbeat(start) if world else 0.
         ping_count = 1
         cost = dict(physics=0.,radio_and_policy=0.,commit=0.,storage=0.)
         for k in range(start,steps):
             check_cancelled(args)
-            if k>start and (k-start)%cfg["rate_hz"]==0:
+            if world and k>start and (k-start)%cfg["rate_hz"]==0:
                 ping = world.heartbeat(k)
                 ping_count += 1
                 ping_total += ping
@@ -224,46 +386,98 @@ def experiment(cfg, args, output=None):
             a,b = boundary(k*n,60),boundary((k+1)*n,60)
             ctx = dict(run_id=run_id,step_id=k,t0_ns=a,t1_ns=b)
             tic = time.perf_counter()
-            world.on_boundary(ctx)
-            rows = world.step({})["poses"]
+            rows = motion.advance(ctx,control.current if live else {})
             arrived = time.perf_counter()
             cost["physics"] += arrived-tic
             t = cfg["start_s"]+k*n/60
-            cargo = timeline.cargo(t)
-            window = Window(scene,rows,cfg["start_s"],index)
-            decisions = {label:net.step(ctx,window) for label,net in networks.items()}
+            cargo = motion.observed["cargo"] if sensors else timeline.cargo(t)
+            window = window_type(scene,rows,cfg["start_s"],index) if paired else None
+            if live:
+                cargo = window.cargo(t)
+                for tracer in measure.tracer.workers:
+                    tracer.live = window
+                control.observe(window.rows,world.applied)
+            decisions = batch.decisions(networks,ctx,window,args,measure,motion.observed)
+            if live:
+                signals = control.next(ctx,decisions)
             decided = time.perf_counter()
             cost["radio_and_policy"] += decided-arrived
-            world.commit()
+            motion.commit()
             ack = time.perf_counter()
             cost["commit"] += ack-decided
             path_hash.update(encode(rows))
             trace_hash.update(encode(decisions))
             row = dict(kind="step",**ctx,scene_s=t,cargo=cargo,poses=rows,results=decisions)
+            if live:
+                row["actuation"] = dict(applied=world.applied,issued=control.current,risks=signals)
+            elif sensors and "actuation" in motion.observed:
+                row["actuation"] = motion.observed["actuation"]
             if cfg.get("motion"):
                 row["motion"] = audit_motion(rows,cargo,cfg["motion"],60,scene["grid"],
                                               lambda tick: timeline.cargo(cfg["start_s"]+tick/60))
             if journal:
-                journal.commit(row,networks,path_hash,trace_hash)
+                if live:
+                    journal.commit(row,networks,path_hash,trace_hash,
+                                   live_state=control.checkpoint(world.drive_state))
+                else:
+                    journal.commit(row,networks,path_hash,trace_hash)
             elif visual:
                 retain(frame_of(row))
             write(row)
             cost["storage"] += time.perf_counter()-ack
+            if getattr(args, "viewer_run", False) and (k+1 == steps or k % cfg["rate_hz"] == 0):
+                print(f"STEP {k+1} {steps}", flush=True)
+        if journal:
+            flush_at = time.perf_counter()
+            journal.flush()
+            cost["storage"] += time.perf_counter()-flush_at
         elapsed = time.perf_counter()-ready
+        pre_s = pre["elapsed_s"] if pre else 0.
+        if pre:
+            pre["receiver_and_control_s"] = elapsed
+            cost["precompute"] = pre_s
+            elapsed += pre_s
         summary = dict(timing=timing(cfg),runtime=meta["runtime"],run_id=run_id,manifest_id=mid,path_sha256=path_hash.hexdigest(),
                        decisions_sha256=trace_hash.hexdigest(),steps=steps,actors=len(scene["tracks"]),
                        tasks=len(scene["events"]),completed=sum(e["dropped_s"]<=cfg["start_s"]+cfg["seconds"]
                                                                 for e in scene["events"]),
                        crossings=scene.get("crossings",{}),
-                       planned_end_s=scene["duration_s"],worker_retries=world.rpc.retries,
-                       startup_s=ready-started,execution_s=elapsed,windows_per_s=(steps-start)/max(elapsed,1e-9),
-                       resumed_at=start,heartbeat_count=ping_count,max_ping_ms=ping_max,
+                       planned_end_s=scene["duration_s"],worker_retries=world.rpc.retries if world else 0,
+                       startup_s=ready-started-pre_s,execution_s=elapsed,windows_per_s=(steps-start)/max(elapsed,1e-9),
+                       resumed_at=start,heartbeat_count=ping_count if world else 0,max_ping_ms=ping_max,
                        runs={label:net.summary() for label,net in networks.items()})
+        if live:
+            summary["interactive"] = control.summary(window,scene["events"])
+            summary["completed"] = summary["interactive"]["completed"]
         summary["performance"] = dict(session_windows=steps-start,seconds=cost,
             simulation_speed=(steps-start)/cfg["rate_hz"]/max(elapsed,1e-9),
             packet_calls=dict(measure.calls) if hasattr(measure,"calls") else None,
             packet_cache=measure.cache_info()._asdict() if hasattr(measure,"cache_info") else None,
             transport="tls" if remote else "local",ping_mean_ms=ping_total/ping_count)
+        if cfg.get("rt_events"):
+            summary["reception_model"] = meta["execution"]["reception_model"]
+            summary["rt_events"] = cfg["rt_events"]
+            if plan:
+                summary["frequency_plan"] = plan
+        if pre:
+            summary["performance"]["propagation"] = pre
+        summary["performance"]["async_storage"] = getattr(args,"async_storage",False)
+        summary["performance"]["decision_s"] = sum(n.decision_s for n in networks.values())
+        if getattr(measure,"profile",None) is not None:
+            summary["performance"]["matlab"] = dict(measure.profile)
+        if getattr(measure,"tracer",None):
+            summary["performance"]["rt"] = dict(measure.tracer.profile)
+        if temporal:
+            measure.temporal.summary(summary["performance"])
+        if sensors:
+            if cfg.get("interactive"):
+                summary["completed"] = sensors.end["completed"]
+            check(path_hash.hexdigest()==sensors.end["path_sha256"], "Recorded pose stream changed")
+            for run in summary["runs"].values():
+                reference = sensors.end["runs"][args.condition]
+                check(run["delivered"]==reference["delivered"],"Recorded delivery count mismatch")
+                for key in ("energy_mj","collision","retries"):
+                    run[key] = reference[key]
         if journal:
             journal.finish(summary)
             if visual:
@@ -291,9 +505,12 @@ def experiment(cfg, args, output=None):
             save_record(args.record,data)
         if args.dashboard:
             export(args.dashboard,data)
-        if args.desktop:
+        if args.desktop and not journal_view:
             from viewer.desktop import show
             show(data)
+    if journal_view:
+        from viewer.library import show, open_record
+        show(lambda: open_record(args.journal), args.journal)
     return summary
 
 
@@ -302,7 +519,39 @@ def launch(args):
         return audit(DEFAULT_DATA)
     if args.validate_links:
         return validate_links(args.validate_links)
-    cfg = settings(args.warehouse)
+    with ExitStack() as inputs:
+        cfg = settings(args.warehouse)
+        if getattr(args,"batch",None):
+            cfg = batch.prepare(args,cfg,inputs)
+        return _launch(args,cfg)
+
+
+def _launch(args,cfg):
+    sensors = getattr(args,"sensor_source",None)
+    if getattr(args, "schedule", None):
+        from environments.warehouse.people import select_schedule
+        check(cfg["jobs"] == "a03_people","Use the a03_people.json radio configuration for a saved schedule")
+        select_schedule(cfg,args.schedule)
+    if getattr(args, "storage", None):
+        check(cfg["jobs"] == "a03_people", "Storage policy requires A03 People")
+        cfg["storage"] = args.storage
+    for key in ("start_s","seconds"):
+        value = getattr(args,key,None)
+        if value is not None:
+            check(0 <= value <= 86400 and (key != "seconds" or value > 0), "Invalid run interval")
+            cfg[key] = value
+    if cfg.get("schedule_id") and args.seconds is None and not sensors:
+        cfg["seconds"] -= cfg["start_s"]
+        check(cfg["seconds"] > 0,"Start time is outside the schedule")
+    if not sensors and cfg["jobs"] in ("a03_people","schedule") and cfg["fleet"] and cfg["people"]:
+        # Use the selected schedule, not the single-pair demo's motion or metal screen.
+        profile = settings(DEFAULT.with_name("dwm3001cdk.json"))
+        for key in ("device","propagation","radio_profile","mac","energy"):
+            cfg[key] = profile[key]
+        cfg["propagation"]["planes"] = [p for p in cfg["propagation"]["planes"] if p["axis"] == 2]
+        for plane in cfg["propagation"]["planes"]:
+            plane["span_m"] = [[0,cfg.get("width_m",97.9)],[0,cfg.get("height_m",68.2)]]
+        cfg["mac"]["parallel_limit"] = 1
     seen = set()
     for assignment in getattr(args, "assign", []):
         role, _, name = assignment.partition("=")
@@ -314,18 +563,38 @@ def launch(args):
     mode = getattr(args, "sensing", None)
     if mode:
         cfg["policies"] = ["fixed", "adaptive"] if mode == "both" else [mode]
+    if getattr(args,"uwb_gpu",False):
+        check("device" in cfg,"--uwb-gpu requires a DWM3001CDK scenario")
     if getattr(args,"dwm_channel",None):
         from radio.device import configure as configure_device
         check("device" in cfg,"--dwm-channel requires a DWM3001CDK scenario")
         cfg["device"]["channel"] = args.dwm_channel
         configure_device(cfg)
+    if not sensors and cfg.get("schedule_id") in ("a2_base","a3_base","a5_base"):
+        check(args.channel=="auto","Event RT uses the actual scene. Select --channel auto.")
+        if getattr(args,"reception_model",None):
+            cfg["reception_model"] = args.reception_model
+        from radio.device import frequency_plan
+        from radio.rt_options import selected
+        plan = frequency_plan(cfg["device"]["channel"],cfg["propagation"]["carrier_hz"],
+                              getattr(args,"frequency_model",None) or "center",getattr(args,"subbands",None))
+        cfg["rt_events"] = dict(pattern="cdk-proxy",frequency_plan=plan,**selected(args))
+        cfg["propagation"] = dict(mode="sionna",planes=[],carrier_hz=cfg["propagation"]["carrier_hz"])
+    if getattr(args,"interactive",False):
+        check(len(cfg["policies"])==len(cfg["seeds"])==1 and cfg.get("rt_events") and args.journal
+              and not (args.reuse_channels or args.time_parallel),
+              "Interactive requires one live condition")
+        cfg["interactive"] = dict(policy=args.actuation,ramp_ticks=30,model="kinematic-route-v1",checkpoint=1)
+    elif not sensors and cfg.get("reception_model")=="ideal" and cfg["policies"]==["fixed"]:
+        cfg["ideal_schedule"] = "fixed-tx-v1"
     if args.plan_only:
-        scene = plan(DEFAULT_DATA,cfg["fleet"],cfg["jobs"],cfg["people"],cfg["assets"],
-                     parking_mode=(cfg.get("motion") or {}).get("parking","original"))
-        configure(scene,cfg.get("motion"))
-        attach(scene,cfg)
-        return dict(hash=digest(scene),events=scene["events"],planned_end_s=scene["duration_s"],
-                    crossings=scene.get("crossings",{}))
+        scene = sensors.scene if sensors else make_scene(cfg,getattr(args,"motion_source",None))
+        preview = dict(hash=digest(scene),events=scene["events"],planned_end_s=scene["duration_s"],
+                       crossings=scene.get("crossings",{}))
+        if cfg.get("rt_events",{}).get("frequency_plan"):
+            preview["frequency_plan"] = cfg["rt_events"]["frequency_plan"]
+            preview["rt_events"] = cfg["rt_events"]
+        return preview
     if args.record:
         check(not args.record.exists() and args.record.suffix.lower()==".mtr"
               and args.record!=args.trace, "Use a new .mtr file")
@@ -340,7 +609,7 @@ def launch(args):
         for attempt in range(args.reconnect+1):
             try:
                 return experiment(cfg,args,out)
-            except (ConnectionError,TimeoutError):
+            except (ConnectionError,TimeoutError,ssl.SSLEOFError,ssl.SSLZeroReturnError):
                 if attempt>=args.reconnect or not args.journal.is_file():
                     raise
                 args.resume = True

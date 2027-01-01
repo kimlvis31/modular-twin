@@ -70,18 +70,25 @@ def recording(folder):
     if digest != info['outputs_sha256'][clip.name]:
         raise ValueError('The USD clip does not match the saved recording')
     policy = site if site!='A03' else info.get('storage', 'hour')
+    # The A03 base clip is two directories below the project, like the original hour layer.
+    if info.get('base') and site=='A03':
+        policy='hour'
     hashes = dict(info['assets_sha256'], clip=digest)
     # The base facility references an inactive inspector even in truck-only exports.
     if policy == 'hour' and 'library/Worker' not in hashes:
         inspector = scene_paths(ROOT, policy)['library/Worker']
         hashes['library/Worker'] = hashlib.sha256(inspector.read_bytes()).hexdigest()
-    return dict(policy=policy, hashes=hashes)
+    result = dict(policy=policy, hashes=hashes)
+    if info.get('base'):
+        result['base'] = info['base']
+    return result
 
 
-def scene_files(folder, hello):
+def scene_files(folder, hello, clip=None):
     paths = scene_paths(ROOT, hello['policy'])
     paths['clip'] = folder / paths['clip'].name
-    data = {key: path.read_bytes() for key,path in paths.items()}
+    data = {key: clip if key=="clip" and clip is not None else path.read_bytes()
+            for key,path in paths.items()}
     if {k:hashlib.sha256(v).hexdigest() for k,v in data.items()} != hello['hashes']:
         raise ValueError('Local scene assets do not match this recording')
     return data
@@ -99,6 +106,7 @@ class Renderer(Thread):
     def __init__(self, folder, location):
         super().__init__(daemon=True)
         self.folder = folder
+        self.executed = self.clip = None
         self.location = location
         self.transport = 'JPEG'
         self.size = (WIDTH, HEIGHT)
@@ -127,10 +135,32 @@ class Renderer(Thread):
 
     def launch(self):
         hello = recording(self.folder)
+        if self.executed is not None:
+            from environments.warehouse.hour_export import make_usd
+            # Build from committed positions. Do not touch the reference USD.
+            self.clip = make_usd(self.executed,self.folder).encode()
+            hello["hashes"]["clip"] = hashlib.sha256(self.clip).hexdigest()
+            if not self.location.remote:
+                from tempfile import TemporaryDirectory
+                with TemporaryDirectory(dir=os.getenv("MT_TEST_DIR"),prefix="mt-live-") as name:
+                    root = Path(name)
+                    paths = scene_paths(root,hello["policy"])
+                    for key,body in scene_files(self.folder,hello,self.clip).items():
+                        path = paths[key]
+                        path.parent.mkdir(parents=True,exist_ok=True)
+                        path.write_bytes(body)
+                    hello.pop("base",None)
+                    return self.connect_worker(hello,root)
+        return self.connect_worker(hello)
+
+    def connect_worker(self,hello,session=None):
         cmd = self.location.command()
+        if session:
+            cmd += [str(session)]
         work = ROOT
         if not self.location.remote:
-            work = Path(os.getenv('LOCALAPPDATA', Path.home() / '.cache')) / 'modular-twin/isaac-replay'
+            work = (Path(os.environ['MT_TEST_DIR']) if os.getenv('MT_TEST_DIR') else
+                    Path(os.getenv('LOCALAPPDATA', Path.home() / '.cache')) / 'modular-twin/isaac-replay')
             work.mkdir(parents=True, exist_ok=True)
         proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                 stderr=subprocess.DEVNULL, cwd=work,
@@ -178,7 +208,7 @@ class Renderer(Thread):
     def exchange(self, conn, token, hello):
         conn.settimeout(480)
         self.results.put(('progress', 2))
-        payload = scene_files(self.folder, hello) if self.location.remote else {}
+        payload = scene_files(self.folder, hello, self.clip) if self.location.remote else {}
         hello['progress'] = True
         if self.location.remote and os.getenv('MT_REPLAY_VIDEO', 'auto').lower() != 'jpeg':
             try:

@@ -9,6 +9,8 @@ SRC = Path(__file__).resolve().parents[1]
 # The release builder writes the expected worker digest into the controller archive.
 SHARED = ("common/__init__.py", "common/contracts.py", "common/protocol.py", "common/version.py",
           "environments/__init__.py", "environments/warehouse/__init__.py",
+          "environments/warehouse/usd_assets.py",
+          "environments/warehouse/hour.py", "environments/warehouse/actuation.py",
           "environments/warehouse/geometry.py", "environments/warehouse/motion.py",
           "environments/warehouse/routes.py", "environments/warehouse/sources.py")
 WORKER = ("physics_worker.py", "worker/__init__.py", "worker/main.py", "worker/physics.py",

@@ -152,6 +152,8 @@ class Panes(QObject):
             return
         self.retiring = None
         self.renderer = Renderer(self.folder, self.location)
+        if self.viewer.scene.get("live_interval"):
+            self.renderer.executed = self.viewer.scene
         self.renderer.size = rtc_size(self.resolution.currentData())
         self.resolution.setEnabled(False)
         self.resolution.setVisible(self.location.remote)
@@ -204,7 +206,7 @@ class Panes(QObject):
             if seq >= self.minimum:
                 self.minimum = seq + 1
                 if v.playing and t != v.t:
-                    v.seek(t, pause=t in (HOUR, v.duration), rendered=True)
+                    v.seek(t, pause=(t == v.duration or (not v.run and t == HOUR)), rendered=True)
                 if v.t == t:
                     width, height = self.renderer.size
                     if stride < 3*width or len(pixels) < stride*height:
@@ -217,7 +219,7 @@ class Panes(QObject):
         elif self.playhead is None:
             self.playhead = v.t
         else:
-            limit = HOUR if v.t < HOUR else v.duration
+            limit = HOUR if not v.run and v.t < HOUR else v.duration
             self.playhead = min(limit, self.playhead + (now - v.last_tick)*v.speed.currentData())
         v.last_tick = now
         pose = self.playhead, self.video.camera(self.playhead)
@@ -288,7 +290,7 @@ class Panes(QObject):
                     and self.pending[1] == self.video.camera(self.pending[0])):
                 # Commit the map, table and clock only when their camera frame arrives.
                 t = self.pending[0]
-                v.seek(t, pause=t in (HOUR, v.duration), rendered=True)
+                v.seek(t, pause=(t == v.duration or (not v.run and t == HOUR)), rendered=True)
                 desired = t, self.video.camera()
             if self.pending[0] == desired[0]:
                 pixmap = QPixmap()

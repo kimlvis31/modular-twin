@@ -1,5 +1,7 @@
 # modular-twin
 
+[Interactive simulation](docs/interactive.md) · [Batch simulation from physical or sensor recordings](docs/batch.md) · [Event-driven base schedules and optional waveform export](docs/rt-capture.md)
+
 Engine code lives in `src/` and plug-ins live in `modules/`. Run the setup script for your platform
 from the repository root.
 
@@ -50,6 +52,12 @@ matched receiver comparisons, measurement checks and workstation deployment.
 [Run the recoverable warehouse beta](docs/warehouse-beta.md) with SQLite checkpoints,
 separate Isaac rendering, MATLAB three-leg ranging and Parquet or MP4 export.
 
+Choose [A03 People](docs/warehouse.md#a03-people-with-uwb) in Simulate for
+four forklifts and eight workers with MATLAB UWB ranging. The three
+[base sites](docs/warehouse.md#base-site-schedules) each have 50 workers and 16 anchors.
+New warehouse runs use SQLite. Select an object and its module in Sensors
+to inspect the reports available at the selected decision time.
+
 Run `.\run.bat --warehouse --physics isaac --desktop --record a03.mtr` to
 capture the scene and switch between map and video in the local Qt viewer.
 Reopen with `.\run.bat --replay a03.mtr`. Use `--warehouse --desktop` for a
@@ -68,7 +76,7 @@ With no options the launcher opens [Home](docs/warehouse.md#desktop).
 Choose Replay to open a local recording or Simulate to run a warehouse experiment.
 Use `--check` for the interpreter check alone. To exercise the 120-window
 crossing scenario, choose a backend explicitly or use the linear reference
-worker and geometric range defaults.
+worker with MATLAB LOS ranging.
 
 ```bat
 .\run.bat --compare
@@ -96,7 +104,6 @@ Communications Toolbox, Signal Processing Toolbox and DSP System Toolbox.
 
 | Radio option | Interpretation |
 | --- | --- |
-| `--radio geometry` | Distance between mounted antennas with ideal timing |
 | `--radio matlab --channel ideal` | Synthetic symmetric DS-TWR with unequal turnaround delays |
 | `--radio matlab --channel los` or `nlos` | Industrial HRP channel, quantized geometric delay and strongest correlation peak |
 

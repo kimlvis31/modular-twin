@@ -29,11 +29,10 @@ def select(role):
         if not matches:
             raise ValueError(f"Missing {role} input: {pattern}")
         paths.update(p.relative_to(ROOT).as_posix() for p in matches)
-    # Only the files checked by the library scenario, when distributed together.
     if (ROOT / "assets/warehouse/A03.usda").is_file():
-        paths.add("assets/warehouse/A03.usda")
-        for name in ("Forklift", "Worker", "Pallet", "Freight", "Inbound", "Outbound"):
-            paths.add(f"assets/warehouse/library/{name}.usda")
+        from environments.warehouse.usd_assets import HIDE, asset_paths
+        for site in HIDE:
+            paths.update(p.relative_to(ROOT).as_posix() for p in asset_paths(site))
     for name in paths:
         path = ROOT / name
         if (not path.is_file() or path.resolve() != path or

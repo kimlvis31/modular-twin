@@ -7,8 +7,7 @@ from pathlib import Path
 from environments.warehouse.hour import DEAD, HOUR, OFFSET, VEHICLES, inventory, pose_at, status, summary, unit
 from environments.warehouse.sources import PROJECT, fingerprint
 
-LIB = PROJECT/'assets'/'warehouse'
-FPS = 60
+from environments.warehouse.usd_assets import LIB, HIDE, cargo_asset, stock_poses, load_pose, FPS, SWING, Gait
 
 
 def load_hour(folder):
@@ -32,6 +31,8 @@ def clock(scene):
 
 def carried_track(scene, cargo):
     """Hold each load at the fork contact transform between successive jobs."""
+    if 'load_tracks' in scene:
+        return scene['load_tracks'].get(str(cargo), ([], HOUR+1, None))
     keys = []
     legs = [e for e in scene['events'] if e['cargo']==cargo]
     for e in legs:
@@ -49,17 +50,8 @@ def carried_track(scene, cargo):
     return keys,legs[0]['present_s'],legs[-1]['cleared_s'] if len(legs)>1 else None
 
 
-def load_pose(track,t):
-    keys,begin,end=track
-    if t<begin or (end is not None and t>=end):
-        return None
-    x,y,yaw,z=pose_at(keys,t)
-    u,v=unit(yaw)
-    return x+u*OFFSET,y+v*OFFSET,z,yaw
-
-
-def samples(kind,field,frames,fn):
-    values=',\n'.join(f'            {round(f[0]*FPS)}: {fn(f)}' for f in frames)
+def samples(kind,field,frames,fn,*,ticks=False):
+    values=',\n'.join(f'            {f[0] if ticks else round(f[0]*FPS)}: {fn(f)}' for f in frames)
     return f'        {kind} xformOp:{field}.timeSamples = {{\n{values}\n        }}'
 
 
@@ -73,21 +65,13 @@ def motion(frames,load=False):
 
 
 def gait(frames):
-    # In-place turns and paperwork stay neutral. Arms swing opposite the legs.
-    keys=[(0,0)]
-    for a,b in zip(frames,frames[1:]):
-        distance=abs(a[1]-b[1])+abs(a[2]-b[2])
-        if distance:
-            steps=max(1,round(distance/.57))
-            for j in range(steps):
-                keys.append((a[0]+(b[0]-a[0])*(j+.5)/steps,1 if j%2 else -1))
-        keys.append((b[0],0))
+    keys = Gait(frames).samples()
     yield '        over "Body"'
     yield '        {'
-    for part,angle in [('LegR',17),('LegL',-17),('ArmR',-13),('ArmL',13)]:
+    for part,angle in SWING.items():
         yield f'            over "{part}"'
         yield '            {'
-        yield samples('float','rotateY',keys,lambda k:angle*k[1])
+        yield samples('float','rotateY',keys,lambda k:angle*k[1],ticks=True)
         yield '                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateY"]'
         yield '            }'
     yield '        }'
@@ -106,9 +90,7 @@ def make_usd(scene,output):
            '    startTimeCode = 0',f'    endTimeCode = {FPS*scene["duration_s"]}',')',
            'def Xform "Hour"','{',
            f'    def Xform "Facility" (prepend references = {ref(site)})','    {']
-    hide={'A02':('Vehicle_01','Inventory'),'A03':('Vehicle_01','Inspector_01','Inventory'),
-          'A05':('Picker','PickingCart','Replenishment')}
-    for child in hide[site]:
+    for child in HIDE[site]:
         lines.append(f'        over "{child}" (active = false) {{}}')
     lines.extend(['    }','    def Camera "Plan"','    {',
                   '        float focalLength = 33','        float horizontalAperture = 36',
@@ -116,17 +98,25 @@ def make_usd(scene,output):
                   f'        double3 xformOp:translate = {view}',
                   '        uniform token[] xformOpOrder = ["xformOp:translate"]','    }'])
     if site=='A02':
-        for r,c,n in scene['stock']:
-            lines.extend([f'    def Xform "Cell_{r}_{c}" (prepend references = {ref("library/Stack"+str(n))}',
+        for cell,model,(x,y,_) in stock_poses(scene):
+            lines.extend([f'    def Xform "{cell}" (prepend references = {ref("library/"+model)}',
                           '        instanceable = true)',
-                          '    {',f'        double3 xformOp:translate = ({c*1.4+.7:.1f},{102.9-r*1.4:.1f},0)',
+                          '    {',f'        double3 xformOp:translate = ({x:.1f},{y:.1f},0)',
                           '        uniform token[] xformOpOrder = ["xformOp:translate"]','    }'])
     for name,frames in scene['tracks'].items():
         lines.extend([f'    def Xform "{name}" (prepend references = {ref("library/Forklift")})',
                       '    {',*motion(frames),'        over "Chassis"','        {',
                       '            over "Lift"','            {',
                       samples('double3','translate',frames,lambda f:f'(0,0,{f[4]})'),
-                      '            }','        }','    }'])
+                      '            }','        }'])
+        for i,(x,y,z) in enumerate(scene.get('anchors_m',()),1):
+            lines.extend([f'        def Cube "Anchor{i}"','        {',
+                          '            double size = 1',
+                          f'            double3 xformOp:translate = ({x},{y},{z})',
+                          '            double3 xformOp:scale = (0.10,0.10,0.075)',
+                          '            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]',
+                          '            color3f[] primvars:displayColor = [(0.01,0.75,0.92)]','        }'])
+        lines.append('    }')
     for name,frames in scene.get('people',{}).items():
         lines.extend([f'    def Xform "{name}" (prepend references = {ref("library/Worker")})',
                       '    {',*motion(frames),*gait(frames),'    }'])
@@ -135,10 +125,12 @@ def make_usd(scene,output):
             continue
         k=e['cargo']
         keys,begin,end=carried_track(scene,k)
+        if not keys:
+            continue
         show=['0: "invisible"',f'{begin*FPS}: "inherited"'] if begin else ['0: "inherited"']
         if end is not None:
             show.append(f'{end*FPS}: "invisible"')
-        model='library/Paper' if site=='A02' else 'library/Freight'
+        model='library/'+cargo_asset(site)
         lines.extend([f'    def Xform "Cargo_{k}" (prepend references = {ref(model)})',
                       '    {','        token visibility.timeSamples = {'+', '.join(show)+'}',
                       *motion(keys,True),'    }'])
