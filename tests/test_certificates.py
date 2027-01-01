@@ -103,6 +103,28 @@ class Certificates(unittest.TestCase):
                 if server.poll() is None:
                     server.terminate()
 
+    def test_guided_home(self):
+        fresh = self.root / "unconfigured"
+        no_ca = self.root / "no issuer"
+        with patch("builtins.input", side_effect=["0"]):
+            home = self.cli(folder=fresh, authority=no_ca)
+        self.assertIn("Start with 2", home)
+        self.assertIn("Choose 5 only", home)
+        self.assertNotIn("Manual Worker setup", home)
+        self.assertNotIn(str(no_ca), home)
+        with patch("builtins.input", side_effect=["a", "", "", "/back", "4", "0"]):
+            out = self.cli(folder=fresh, authority=no_ca)
+        self.assertIn("All tasks", out)
+        self.assertIn("Step 1 of 3", out)
+        self.assertIn("If you have no request yet, choose 2", out)
+        self.assertFalse(fresh.exists())
+        self.assertFalse(no_ca.exists())
+        with patch("builtins.input", side_effect=["", "", str(self.client / "controller.csr"), "0"]):
+            out = self.cli()
+        self.assertIn("administrator PC", out)
+        self.assertIn("That is this PC's request", out)
+        self.assertFalse((self.client / "outgoing").exists())
+
     def test_controller_menu(self):
         self.cli("request", "--name", "worker.example", worker=True)
         self.cli("approve", self.worker / "worker.csr", "--ip", "127.0.0.1")
@@ -114,23 +136,34 @@ class Certificates(unittest.TestCase):
                      for p in d.iterdir() if p.is_file()}
         pc = self.root / "second PC"
         no_ca = self.root / "no authority"
-        with patch("builtins.input", side_effect=["invalid", "2", "/back", "2", "", "0"]):
+        with patch("builtins.input", side_effect=["invalid", "2", "/back", "", "", "0"]):
             out = self.cli(folder=pc, authority=no_ca)
         self.assertIn("Choose a number", out)
         self.assertIn("Cancelled", out)
+        self.assertIn("Step 1 of 3", out)
+        self.assertIn("administrator PC, open setup_certs and choose 3", out)
+        self.assertIn("Keep controller.key on this PC", out)
         request = pc / "controller.csr"
         self.assertIn(str(request), out)
         self.assertNotIn(b"PRIVATE KEY", request.read_bytes())
         self.assertNotEqual((pc / "controller.key").read_bytes(), (self.client / "controller.key").read_bytes())
-        with patch("builtins.input", side_effect=["3", "", f'"{request}"', "", "y", "0"]):
+        with patch("builtins.input", side_effect=["", "", f'"{request}"', "missing", "1", "y", "0"]):
             signed = self.cli()
+        self.assertIn("Step 2 of 3", signed)
+        self.assertIn("Choose a listed Worker", signed)
+        self.assertIn("new PC, open setup_certs and choose 4", signed)
         response, = (self.client / "outgoing").glob("*.pem")
         self.assertIn(str(response), signed)
         self.assertIn(pin, signed)
         self.assertNotIn(b"PRIVATE KEY", response.read_bytes())
         self.assertEqual(response.read_bytes().count(b"BEGIN CERTIFICATE"), 3)
-        with patch("builtins.input", side_effect=["4", str(response), pin, "", "1", "0"]):
+        with patch("builtins.input", side_effect=["", str(request), str(response), "short", pin, "", "", "0"]):
             out = self.cli(folder=pc, authority=no_ca)
+        self.assertIn("This PC has a request", out)
+        self.assertIn("Step 3 of 3", out)
+        self.assertIn("Choose a .pem file", out)
+        self.assertIn("Expected 64 hexadecimal characters", out)
+        self.assertIn("already has a Controller certificate", out)
         self.assertIn("Installed Controller", out)
         self.assertIn("VALID", out)
         self.assertFalse(no_ca.exists())

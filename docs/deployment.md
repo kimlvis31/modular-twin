@@ -29,7 +29,9 @@ Set `MT_OPENSSL` to an executable if OpenSSL is missing from PATH. Windows
 also checks the default Git for Windows installation.
 
 Double-click `setup\setup_certs.bat` or run either launcher without a command for
-the menu. Press Enter for a displayed default, paste a full path at file prompts,
+the menu. The first screen suggests the next task based on files on this PC.
+Press Enter to open it or **A** to see every task and the certificate paths.
+You can still enter any task number directly. Paste a full path at file prompts,
 use `/back` at text prompts to cancel, or choose **0** to exit. Choose **1** for
 expiry dates. The initial CA setup is **5**, administrator renewal is **6**,
 SSH registration is **7** and manual Worker enrollment uses **8–10**.

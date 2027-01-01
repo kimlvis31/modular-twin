@@ -89,7 +89,7 @@ def secret(new=False):
     with warnings.catch_warnings():
         warnings.simplefilter("error", getpass.GetPassWarning)
         try:
-            password = getpass.getpass("CA passphrase: ")
+            password = getpass.getpass("New CA passphrase > " if new else "Administrator CA passphrase > ")
             if new:
                 require(len(password) >= 12, "Use at least 12 characters.")
                 require(password == getpass.getpass("Repeat CA passphrase: "), "Passphrases differ.")
@@ -246,15 +246,18 @@ def approve_controller(args, folder, authority):
         require(worker_identity(ca_path, cert) == target, "Wrong Worker certificate.")
         workers.append(cert)
         print(f"Include replay target {target}")
-    print(f"Controller {name} | {DAYS} days | Public key SHA-256 {key_id}")
-    approve("Does this match the requesting PC and do you approve client access?")
+    print(f"\nReview access for {name} for {DAYS} days.")
+    print(f"Public key SHA-256\n{key_id}")
+    print("Compare this value with the one on the new PC by phone or in person.")
+    print("If they match, type y and enter the CA passphrase you set on this PC.")
+    approve("Grant this PC access?")
     _, cert = sign(authority, csr, "controller", [], None, name)
     # Keep client certificates out of the directory used for Worker discovery.
     save(directory(authority / "controllers") / (key_id + ".pem"), cert, replace=True)
     response = directory(directory(folder) / "outgoing") / f"controller-{key_id[:16]}.pem"
     save(response, b"".join([cert, ca, *workers]), replace=True)
-    print(f"Send only this public file to the new PC:\n{response}")
-    print(f"Confirm CA SHA-256 separately:\n{ca_id(ca)}")
+    print(f"\nApproval complete. Send only this file back to the new PC.\n{response}")
+    print(f"\nGive the new PC user this CA SHA-256 separately, by phone or in person.\n{ca_id(ca)}")
 
 
 def install_controller(args, folder):
@@ -264,7 +267,8 @@ def install_controller(args, folder):
                         rb"-----END CERTIFICATE-----\n", data)
     require(len(blocks) >= 2 and b"".join(blocks) == data, "Expected a Controller response PEM.")
     cert, ca, *workers = blocks
-    require(ca_id(ca) == args.fingerprint.lower(), "Wrong CA fingerprint.")
+    require(ca_id(ca) == args.fingerprint.lower(),
+            "CA fingerprint mismatch. Confirm the CA SHA-256 with the administrator and check the response file.")
     name, _ = inspect_request((folder / "controller.csr").read_bytes())
     targets = {}
     if workers:
@@ -280,6 +284,7 @@ def install_controller(args, folder):
         save(directory(folder / "workers") / (target + ".pem"), worker, replace=True)
         print(f"Replay target {target} requires a matching SSH alias on this PC.")
     print(f"Installed Controller {name} in {folder}")
+    print("Certificate setup is complete. The Worker connection has not been tested.")
 
 
 def remote_task(request):
@@ -342,8 +347,9 @@ def execute(args, folder, authority):
             current, _ = inspect_request((folder / "controller.csr").read_bytes())
             require(current == identity(name), f"Existing Controller identity is {current}.")
         csr = create_request(folder, name, role)
-        print(f"Send only this request to the administrator:\n{folder / (role + '.csr')}")
-        print(f"Confirm public key SHA-256 separately:\n{inspect_request(csr)[1]}")
+        print(f"\nRequest ready. Send only this file to the administrator PC.\n{folder / (role + '.csr')}")
+        print(f"\nCompare this public key SHA-256 with the administrator by phone or in person.\n{inspect_request(csr)[1]}")
+        print(f"Keep {role}.key on this PC. Never send the entire folder.")
     elif args.command == "controller-approve":
         approve_controller(args, folder, authority)
     elif args.command == "controller-install":
@@ -363,18 +369,78 @@ def execute(args, folder, authority):
         issue_worker(args, authority)
 
 
-MENU = (
-    ("status", "Check certificate expiry and CA fingerprint"),
-    ("controller-request", "New PC     | Create a Controller request"),
-    ("controller-approve", "Admin PC   | Sign a Controller request"),
-    ("controller-install", "New PC     | Install the signed response"),
-    ("init", "Create a new CA and first Controller"),
-    ("renew", "Renew this administrator's Controller"),
-    ("register", "Register or renew a Worker over SSH"),
-    ("request", "Worker     | Create a manual request"),
-    ("approve", "Admin PC   | Sign a Worker request"),
-    ("install", "Worker     | Install a signed certificate"),
-)
+MENU = {
+    "1": ("status", "Check certificate expiry dates and the CA fingerprint"),
+    "2": ("controller-request", "Request access to an existing Worker from this PC"),
+    "3": ("controller-approve", "Approve a request from another PC (.csr)"),
+    "4": ("controller-install", "Install the approval file from the administrator (.pem)"),
+    "5": ("init", "Set up the first administrator PC for a new system"),
+    "6": ("renew", "Renew this administrator PC's certificate"),
+    "7": ("register", "Register or renew a Worker over SSH"),
+    "8": ("request", "Worker machine - create a request for the administrator"),
+    "9": ("approve", "Administrator PC - sign a Worker request"),
+    "10": ("install", "Worker machine - install the signed certificate"),
+}
+
+
+def home_screen(folder, authority):
+    """Suggest a starting point from local files only. Never contact a Worker here."""
+    print("\n  Modular Twin  /  Certificate setup")
+    print("  " + "-" * 58)
+    if (authority / "ca.key").is_file() and (authority / "ca.pem").is_file():
+        print("  This is an administrator PC. Adding another PC?")
+        print("  On the new PC, open setup_certs and choose 2 first.")
+        print("  Once you receive controller.csr, approve it here.")
+        options = ("3", "7", "1")
+    elif (folder / "worker.key").is_file() and not (folder / "controller.key").is_file():
+        if (folder / "worker.pem").is_file():
+            print("  This machine has a Worker certificate.")
+            print("  To add a PC, start setup_certs on that PC and choose 2.")
+            options = ("1", "8")
+        else:
+            print("  Waiting for the administrator to sign the Worker request.")
+            print(f"  Send this file for approval with option 9 on the administrator PC.\n  {folder / 'worker.csr'}")
+            options = ("10", "8")
+    elif (folder / "controller.pem").is_file() and (folder / "controller.key").is_file():
+        print("  This PC already has a Controller certificate.")
+        print("  To renew it, use 2 here, 3 on the administrator PC, then 4 here.")
+        options = ("1", "2", "4")
+    elif (folder / "controller.csr").is_file() and (folder / "controller.key").is_file():
+        print("  This PC has a request. Send only this file to the administrator.")
+        print(f"  {folder / 'controller.csr'}")
+        print("  Ask them to choose 3 on their PC. When you get the .pem file")
+        print("  and a separate CA SHA-256 fingerprint, choose 4 here.")
+        options = ("4", "2")
+    elif any((folder / f"controller.{ext}").exists() for ext in ("pem", "key", "csr")):
+        print("  Controller setup is incomplete. Check the files in")
+        print(f"  {folder}")
+        print("  If the private key is missing, contact your administrator.")
+        options = ("1", "2")
+    else:
+        print("  Want to use a Worker that someone has already set up?")
+        print("  Start with 2 on this PC. You will send a request to the PC")
+        print("  that first set up the Worker, then install its reply here.")
+        print("\n  Choose 5 only if you are setting up a brand-new system.")
+        options = ("2", "5")
+    print()
+    for number in options:
+        print(f"  [{number}]  {MENU[number][1]}")
+    print("\n  [A]  All tasks and file locations     [0]  Exit")
+    return options[0]
+
+
+def all_tasks(folder, authority):
+    print("\n  Modular Twin  /  All tasks")
+    for number, (_, label) in MENU.items():
+        if number == "2":
+            print("\n  Add a PC to an existing Worker")
+        elif number == "5":
+            print("\n  Administrator tools")
+        elif number == "8":
+            print("\n  Manual Worker setup without SSH")
+        print(f"  [{number:>2}]  {label}")
+    print(f"\n  Certificates    {folder}\n  CA files        {authority}")
+    print("\n  [Enter]  Back     [0]  Exit")
 
 
 class Cancelled(Exception):
@@ -392,56 +458,100 @@ def ask(label, default=None):
         print("Enter a value or type /back.")
 
 
-def ask_path(label):
+def ask_path(label, suffix):
     while True:
-        path = Path(ask(label).strip('"')).expanduser()
-        if path.is_file():
+        path = Path(ask(label).strip('"').strip("'")).expanduser()
+        if path.suffix.lower() != suffix:
+            print(f"Choose a {suffix} file. Never select a .key file.")
+        elif path.is_file():
             return path
-        print("File not found. Paste the full path, including the filename.")
+        else:
+            print("File not found. Paste the full path, including the filename.")
+
+
+def ask_fingerprint():
+    print("Ask the administrator for the CA SHA-256 separately from the file.")
+    print("Use the 64-character value shown on the administrator PC after approval.")
+    while True:
+        value = ask("Paste the CA SHA-256").replace(":", "").replace(" ", "")
+        if re.fullmatch("[a-fA-F0-9]{64}", value):
+            return value
+        print("Expected 64 hexadecimal characters. Paste just the value, without its label.")
 
 
 def questions(command, folder, authority):
     args = argparse.Namespace(command=command)
+    print("  Press Enter for a default in brackets. Type /back to cancel.\n")
     if command in ("controller-approve", "approve", "register", "renew"):
         require((authority / "ca.key").is_file() and (authority / "ca.pem").is_file(),
-                "Use the original administrator PC for this step. Do not copy the CA key.")
+                "Open setup_certs on the PC that first set up the Worker. Keep the CA key there.")
+    if command == "controller-request":
+        print("Step 1 of 3  /  On the PC that needs access")
+        print("This creates a request file. You will send it to the administrator.")
+        if (folder / "controller.key").is_file():
+            print("Your existing key stays on this PC and will be reused.")
+    if command == "controller-approve":
+        print("Step 2 of 3  /  On the original administrator PC")
+        print("Have the new PC's controller.csr and your CA passphrase ready.")
+        print("Keep the received file in Downloads so it cannot replace your own request.")
     if command == "init":
         print("This creates a new CA. To join an existing Worker choose 2 instead.")
         approve("Create a new CA on this PC?")
         print("Choose a new CA passphrase with at least 12 characters.")
     if command in ("init", "controller-request", "controller-approve"):
-        args.name = ask("Client name accepted by the Worker (keep the default for replay)", "controller")
+        print("Press Enter to use 'controller' for Replay or a standard Worker.")
+        print("Only change this if your administrator gave you a custom client name.")
+        args.name = ask("Client name configured on the Worker", "controller")
     if command in ("controller-approve", "approve"):
-        print("Compare the public key fingerprint with the requester before signing.")
-        args.request = ask_path("Request file (.csr)")
+        print("Paste the full path or drag the received file into this window.")
+        args.request = ask_path("Request file (.csr)", ".csr")
+        if command == "controller-approve":
+            require(args.request.resolve() != (folder / "controller.csr").resolve(),
+                    "That is this PC's request. Select the request sent from the new PC.")
     if command == "controller-approve":
         names = sorted(p.stem for p in (authority / "issued").glob("*.pem"))
         args.worker = []
         if names:
-            print("Available replay targets: " + ", ".join(names))
-            selected = ask("Include targets by name, comma separated, or - for none",
-                           names[0] if len(names) == 1 else "-")
-            if selected != "-":
-                args.worker = [n.strip() for n in selected.split(",")]
-                require(all(n in names for n in args.worker), "Choose names from the displayed list.")
+            print("\nWhich Workers should appear in Replay on the new PC?")
+            for i, name in enumerate(names, 1):
+                print(f"  [{i}] {name}")
+            print("  [0] Skip Replay setup. This list does not restrict access.")
+            choices = {str(i): name for i, name in enumerate(names, 1)}
+            while True:
+                selected = ask("Worker numbers or names, separated by commas", "1" if len(names) == 1 else None)
+                if selected in ("0", "-"):
+                    break
+                args.worker = [choices.get(n.strip(), n.strip()) for n in selected.split(",")]
+                if all(n in names for n in args.worker):
+                    break
+                print("Choose a listed Worker, or enter 0 to skip.")
     if command in ("install", "controller-install"):
         role = "worker" if command == "install" else "controller"
         require(all((folder / (role + ext)).is_file() for ext in (".csr", ".key")),
-                f"Create a {role} request on this PC first.")
+                "Return to the PC that created controller.csr. If you have no request yet, choose 2."
+                if role == "controller" else "Create a request on the Worker machine with option 8 first.")
         if role == "controller":
-            args.response = ask_path("Signed Controller response (.pem)")
+            print("Step 3 of 3  /  Back on the PC that made the request")
+            print("Use the .pem file the administrator sent back after approving your request.")
+            print("Paste the full path or drag the file into this window.")
+            args.response = ask_path("Approval file (.pem)", ".pem")
         else:
-            args.ca = ask_path("CA certificate (.pem)")
-            args.cert = ask_path("Signed Worker certificate (.pem)")
-        args.fingerprint = ask("CA SHA-256 confirmed separately with the administrator")
+            print("Use the two public files returned by the administrator in option 9.")
+            args.ca = ask_path("CA certificate (.pem)", ".pem")
+            args.cert = ask_path("Signed Worker certificate (.pem)", ".pem")
+        args.fingerprint = ask_fingerprint()
         if (folder / (role + ".pem")).exists():
             approve(f"Replace the installed {role} certificate using the existing key?")
     if command == "register":
+        print("Use an SSH host you have already connected to from this PC.")
+        print("The Worker will create its own key. You will approve its request here.")
         args.host = ask("Verified SSH alias or user@host")
         args.name = ask("Worker DNS name", args.host.split("@")[-1])
     if command == "request":
+        print("Enter the name the Controller will use to reach this Worker.")
         args.name = ask("Worker DNS name")
     if command in ("approve", "register"):
+        print("If clients connect by IP, include each address they use, including on renewal.")
         args.ip = ask("Worker IP addresses separated by spaces (Enter to skip)", "").split()
         extensions(getattr(args, "name", "worker"), args.ip, "worker")
     if command == "renew":
@@ -450,37 +560,40 @@ def questions(command, folder, authority):
 
 
 def menu(folder, authority):
-    print(f"Certificate directory: {folder}\nCA directory: {authority}")
     next_steps = {
-        "controller-request": "Next: on the administrator PC choose 3. Keep controller.key on this PC.",
-        "controller-approve": "Next: on the requesting PC choose 4. Keep the CA key here.",
-        "controller-install": "Ready. Choose 1 to check expiry. Reopen Replay to see the new targets.",
-        "request": "Next: on the administrator PC choose 9.",
-        "approve": "Next: on the Worker choose 10.",
+        "controller-request": "On the administrator PC, open setup_certs and choose 3.\n"
+                              "Return to this PC with the signed .pem file and choose 4.",
+        "controller-approve": "On the new PC, open setup_certs and choose 4.\n"
+                              "Keep the .mt-ca folder and passphrase on this PC.",
+        "controller-install": "Choose 1 to check expiry. Reopen Replay to see the selected Workers.",
+        "init": "For an existing SSH connection to a Worker, choose 7 here.\n"
+                "For manual setup, choose 8 on the Worker machine.",
+        "renew": "Choose 1 to check the new expiry date.",
+        "register": "The Worker is registered. Start its listener when you want to run a simulation.",
+        "request": "On the administrator PC, open setup_certs and choose 9.",
+        "approve": "Send both public .pem files to the Worker. Confirm the CA SHA-256 separately.\n"
+                   "On the Worker machine, choose 10.",
+        "install": "Restart the Worker listener to load its certificate.",
     }
     while True:
-        print("\n  Modular Twin  |  Certificates")
-        for number, (_, label) in enumerate(MENU, 1):
-            if number == 2:
-                print("\n  Join an existing Worker  (2 -> 3 -> 4)")
-            elif number == 5:
-                print("\n  Administrator")
-            elif number == 8:
-                print("\n  Manual Worker setup")
-            print(f"  {number:2}  {label}")
-        print("\n   0  Exit     /back  Cancel a prompt")
         try:
-            choice = input("Select a number > ").strip()
-            if choice.lower() in ("0", "q", "exit"):
+            default = home_screen(folder, authority)
+            choice = input(f"\n  Choose a task or press Enter for [{default}] > ").strip().lower() or default
+            if choice == "a":
+                all_tasks(folder, authority)
+                choice = input("\n  Choose a number > ").strip().lower()
+                if not choice or choice == "/back":
+                    continue
+            if choice in ("0", "q", "exit"):
                 return
-            if choice not in {str(i) for i in range(1, len(MENU) + 1)}:
-                print("Choose a number from 0 to 10.")
+            if choice not in MENU:
+                print("Choose a number from 0 to 10, or A for all tasks.")
                 continue
-            command, label = MENU[int(choice) - 1]
-            print(f"\n{label}")
+            command, label = MENU[choice]
+            print(f"\n  {label}")
             execute(questions(command, folder, authority), folder, authority)
             if command in next_steps:
-                print(next_steps[command])
+                print("\nNext step\n" + next_steps[command])
         except Cancelled:
             print("Cancelled.")
             continue
