@@ -542,7 +542,8 @@ def experiment(cfg, args, output=None):
             check(path_hash.hexdigest()==sensors.end["path_sha256"], "Recorded pose stream changed")
             for run in summary["runs"].values():
                 reference = sensors.end["runs"][args.condition]
-                check(run["delivered"]==reference["delivered"],"Recorded delivery count mismatch")
+                if not getattr(args,"server_program",None):
+                    check(run["delivered"]==reference["delivered"],"Recorded delivery count mismatch")
                 if modular:
                     # This run evaluates recorded inputs. The receiver and network
                     # did not run again, so retain their measured counters verbatim.
@@ -616,6 +617,18 @@ def launch(args):
         cfg = settings(args.warehouse)
         if getattr(args,"batch",None):
             cfg = batch.prepare(args,cfg,inputs)
+        if getattr(args,"experiment_seed",None) is not None:
+            check(not getattr(args,"sensor_source",None),"Sensor seed is immutable")
+            cfg["seeds"] = [args.experiment_seed]
+        if getattr(args,"server_program",None):
+            from core.domains import program
+            check(getattr(args,"sensor_source",None) and cfg.get("system"),"Expected a modular recording")
+            system = cfg["system"]
+            app = program("server",args.server_program).metadata
+            controller = program("controller",system["modules"]["controller"]).metadata
+            check(system["engines"]["server"] in app["engines"] and app.get("checkpoint")
+                  and controller["topics"]==app["topics"],"Incompatible recorded server input")
+            system["modules"]["server"] = args.server_program
         return _launch(args,cfg)
 
 

@@ -282,6 +282,9 @@ class MainWindow(QWidget):
         browse = QPushButton('Browse…')
         browse.clicked.connect(self.browse)
         line.addWidget(browse)
+        events = QPushButton("Events")
+        events.clicked.connect(self.studies)
+        line.addWidget(events)
         line.addStretch()
         self.description = QLabel()
         self.description.setTextFormat(Qt.TextFormat.PlainText)
@@ -377,6 +380,7 @@ class MainWindow(QWidget):
             self.simulation = Simulation(self.root)
             self.simulation.target = lambda:self.targets[self.target_name]
             self.simulation.open_requested.connect(self.load)
+            self.simulation.event_requested.connect(self.open_event)
             self.pages.addWidget(self.simulation)
         if name == 'Replay':
             self.refresh_records()
@@ -427,6 +431,41 @@ class MainWindow(QWidget):
                          'Recordings (schedule.json *.mtr *.db *.sqlite *.sqlite3)')
         if path:
             self.load(Path(path))
+
+    def studies(self):
+        from viewer.study import Studies
+        dialog = Studies(self,self.root,readonly=True)
+        if dialog.exec() and dialog.selected:
+            self.open_event(dialog.selected)
+        dialog.deleteLater()
+
+    def open_event(self,info):
+        path = Path(info["source"]).resolve()
+        def show_event():
+            if path!=self.path:
+                self.open_path(path)
+            if self.path!=path or not getattr(self.record,"has_links",False):
+                return
+            self.display_page("Replay")
+            view = self.record
+            e = info["episode"]
+            view.condition.setCurrentIndex(view.condition.findData(info["condition"]))
+            view.seek(view.begin+e["start_ns"]/1e9)
+            truck,person = e["pair"].split("/")
+            view.panes.model.focus_on(person)
+            view.map.highlight = person
+            view.map.update()
+            device,tag = "forklift"+truck[1:],"worker"+person[1:]
+            view.sensors.device.setCurrentIndex(view.sensors.device.findData(device))
+            view.sensors.module.setCurrentIndex(0)
+            index = next((i for i,(a,b) in enumerate(view.pair_keys)
+                          if a.startswith(device+"_") and b==tag),-1)
+            view.pair.setCurrentIndex(index)
+            self.description.setText(f'{truck} / {person}   ·   {e["outcome"]}   ·   {e["minimum_m"]:.3f} m')
+        if path==self.path and self.pages.currentWidget()==self.replay:
+            show_event()
+        else:
+            self.leave(show_event)
 
     def load(self,path):
         path = Path(path).resolve()

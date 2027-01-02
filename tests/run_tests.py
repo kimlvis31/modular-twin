@@ -24,6 +24,7 @@ from test_stability import Stability
 from test_dwm import Dwm
 from test_rt import RadioJournal
 from test_fidelity import Fidelity
+from test_study import Study
 from test_tx_clock import EventClock
 from test_batch import Batch
 from test_temporal import TimeParallel

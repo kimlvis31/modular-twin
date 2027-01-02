@@ -411,6 +411,9 @@ def main():
         result = subprocess.run([str(rt), "-P", "-s", "-B", "-m", rt_commands[sys.argv[1]], *sys.argv[2:]],
                                 env=dict(os.environ, PYTHONPATH=str(ROOT / "src")))
         sys.exit(result.returncode)
+    if sys.argv[1:2]==["--study"]:
+        from evaluation.cli import main as study
+        sys.exit(study(sys.argv[2:]))
     args = arguments()
     if args.viewer_run and args.warehouse:
         # The UI owns stdin for this child. Closing that pipe requests a clean stop.

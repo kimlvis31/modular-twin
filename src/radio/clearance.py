@@ -160,10 +160,13 @@ class Survey:
                 if cargo:
                     freight[e["truck"]] = (key,cargo)
         cache = {}
+        # Offline evaluation may request all pairs within a surface radius.
+        radius = getattr(self,"search_radius",None)
         for k in np.argsort(d.ravel(),kind="stable"):
             i,j = divmod(int(k),len(workers))
             best = result.get("minimum",{}).get("clearance_m",math.inf)
-            if d[i,j]>best+4.:
+            bound = radius if radius is not None else best
+            if d[i,j]>bound+4.:
                 break
             truck,person = trucks[i],workers[j]
             if truck not in cache:
@@ -177,11 +180,13 @@ class Survey:
                 x,y,yaw,_ = actors[person]
                 phase = self.world.gaits[person].phase(ns*FPS/1e9)
                 cache[person] = pieces(placed(self.human(phase),(x,y,0,yaw,0)))
-            record = distance(cache[truck],cache[person],best)
+            record = distance(cache[truck],cache[person],bound)
             if record is None:
                 continue
             record.update(truck=truck,worker=person,scene_ns=ns,lift_m=actors[truck][3],
                           cargo=freight[truck][0] if truck in freight else None)
+            if radius is not None:
+                self.observe(record)
             if record["clearance_m"]<best or (record["clearance_m"]==best and ns<result["minimum"]["scene_ns"]):
                 result["minimum"] = record
             if not record["clearance_m"]:
@@ -207,7 +212,7 @@ class Survey:
         for i in range(len(times)-1):
             sample(i,.5)
             sample(i,1.)
-            if result["minimum"]["clearance_m"]<.1:
+            if result.get("minimum",{}).get("clearance_m",math.inf)<.1:
                 for j in (1,2,3,5,6,7):
                     sample(i,j/8)
         result["contacts"].sort(key=lambda c:c["scene_ns"])

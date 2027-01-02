@@ -1,0 +1,15 @@
+{
+  "rules": {"enter_m": 3.0, "exit_m": 3.5, "minimum_ns": 0, "lead_ns": 1000000000},
+  "base": {
+    "mode": "batch",
+    "site": "a3_base",
+    "start_s": 0,
+    "seconds": 1,
+    "seed": 31,
+    "sensing": "fixed",
+    "fidelity": "detailed",
+    "rt": {"deterministic": true},
+    "system": {"modules": {"controller": "baseline", "server": "baseline"}}
+  },
+  "sweep": {"sensing": ["fixed", "adaptive"]}
+}

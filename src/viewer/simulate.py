@@ -121,6 +121,7 @@ def resume_arguments(path):
 
 class Simulation(QWidget):
     open_requested = Signal(object)
+    event_requested = Signal(object)
 
     def __init__(self, root):
         super().__init__()
@@ -144,6 +145,9 @@ class Simulation(QWidget):
         header = QHBoxLayout()
         header.addWidget(label('Warehouse simulation','title'))
         header.addStretch()
+        self.studies = QPushButton("Experiments")
+        self.studies.clicked.connect(self.experiments)
+        header.addWidget(self.studies)
         self.open_input = QPushButton("Open Batch SQLite")
         self.open_input.clicked.connect(self.choose_input)
         header.addWidget(self.open_input)
@@ -656,6 +660,14 @@ class Simulation(QWidget):
                 self.bar.setValue(k)
                 self.status.setText(f"Recording   /   {k:,} of {n:,} steps   /   {self.path.name}" + self.remaining)
 
+    def experiments(self):
+        if not self.running():
+            from viewer.study import Studies
+            dialog = Studies(self,self.root,self.target())
+            if dialog.exec() and dialog.selected:
+                self.event_requested.emit(dialog.selected)
+            dialog.deleteLater()
+
     def running(self):
         return self.process.state()!=QProcess.ProcessState.NotRunning
 
@@ -666,7 +678,7 @@ class Simulation(QWidget):
             self.process.closeWriteChannel()
 
     def busy(self, active):
-        for widget in (self.run,self.reload,self.open_input,self.resume_run,self.parameters,self.modules):
+        for widget in (self.run,self.reload,self.studies,self.open_input,self.resume_run,self.parameters,self.modules):
             widget.setEnabled(not active)
         self.bar.setVisible(active)
 

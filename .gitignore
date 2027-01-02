@@ -38,6 +38,10 @@ certs/
 /runs/
 /outputs/
 *.mtr
+*.study
+*.study-*
+*.runs/
+*.report/
 *.parquet
 *.mp4
 *.sqlite
