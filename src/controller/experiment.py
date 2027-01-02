@@ -2,7 +2,7 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
-from copy import deepcopy
+from copy import copy, deepcopy
 import csv
 import platform
 import ssl
@@ -15,6 +15,7 @@ import time
 import uuid
 
 from controller.session import Physics
+from controller.monitor import Monitor
 from core.domains import engine,program,prepare,catalog,validate_site
 from controller import batch
 from controller.connection import connection
@@ -124,6 +125,8 @@ def validate_links(path):
 
 
 def check_cancelled(args):
+    if getattr(args,"monitor",None):
+        args.monitor.guard()
     if getattr(args, "cancelled", None) and args.cancelled():
         raise RuntimeError("Simulation cancelled")
 
@@ -161,6 +164,7 @@ def make_scene(cfg,source=None):
 
 
 def experiment(cfg, args, output=None):
+    monitor = getattr(args, "monitor", None) or Monitor(args)
     check_cancelled(args)
     check(args.radio=="matlab", "MATLAB is required for UWB ranging")
     check(not cfg.get("radio_profile") or args.channel!="ideal",
@@ -340,6 +344,8 @@ def experiment(cfg, args, output=None):
             start = journal.start
             run_id = journal.header["run_id"]
             p["resume_step"] = start
+        monitor.update("restore" if start else "initialize",run_id=run_id,manifest_id=mid,
+                       total=steps,committed=start,computed=start,rate_hz=cfg["rate_hz"])
         write(dict(kind="open",run_id=run_id,manifest_id=mid,manifest=meta,events=scene["events"]))
         from hardware.deployment import Deployment
         if modular:
@@ -363,9 +369,12 @@ def experiment(cfg, args, output=None):
         world = None
         if live and args.worker_target:
             from controller.registered import endpoint
+            monitor.update("ssh")
             remote = stack.enter_context(endpoint(args.worker_target))
         if not people or live:
+            monitor.update("connect")
             sock = stack.enter_context(connection(args.physics,remote))
+            monitor.update("physics_start")
             world = Physics(sock,run_id,"sim",params,args.physics,mid,scene)
             stack.push(world.finish_session)
             if live and start:
@@ -386,9 +395,12 @@ def experiment(cfg, args, output=None):
             from controller.horizon import Horizon
             net, = networks.values()
             net.horizon = Horizon(net,journal,lambda:check_cancelled(args),getattr(args,"viewer_run",False))
+            monitor.update("schedule")
+            net.horizon.report = monitor.update
             net.horizon.prepare(start,steps)
             cost["schedule"] = measure.temporal.stats["planning_s"]
             cost["staged_radio"] = measure.temporal.stats["radio_s"]
+        monitor.update("record")
         ping_max = ping_total = world.heartbeat(start) if world else 0.
         ping_count = 1
         tx_before = sum(net.stats["transmissions"] for net in networks.values())
@@ -417,6 +429,8 @@ def experiment(cfg, args, output=None):
             decisions = batch.decisions(networks,ctx,window,args,measure,motion.observed)
             if live:
                 signals = control.next(ctx,decisions)
+            if not horizon:
+                monitor.update(computed=k+1)
             decided = time.perf_counter()
             cost["radio_and_policy"] += decided-arrived
             if ack_pool:
@@ -445,6 +459,7 @@ def experiment(cfg, args, output=None):
                     journal.commit(row,networks,path_hash,trace_hash)
             elif visual:
                 retain(frame_of(row))
+            monitor.update(committed=k if journal and getattr(journal,"pending",None) else k+1)
             write(row)
             recorded = time.perf_counter()
             cost["storage"] += recorded-ack
@@ -455,6 +470,7 @@ def experiment(cfg, args, output=None):
             flush_at = time.perf_counter()
             journal.flush()
             cost["storage"] += time.perf_counter()-flush_at
+        monitor.update(committed=steps)
         cost["commit"] += ack_wait
         cost["storage"] -= ack_wait
         elapsed = time.perf_counter()-ready
@@ -523,7 +539,20 @@ def experiment(cfg, args, output=None):
                     for key in ("energy_mj","collision","retries"):
                         run[key] = reference[key]
         if journal:
+            check_cancelled(args)
+            monitor.guard(force=True)
+            if getattr(args, "audit_run", False):
+                from storage.journal import audit_journal
+                monitor.update("audit")
+                audited = audit_journal(args.journal)
+                check(audited["steps"]==steps and audited["path_sha256"]==summary["path_sha256"]
+                      and audited["decisions_sha256"]==summary["decisions_sha256"]
+                      and journal.db.execute("PRAGMA integrity_check").fetchall()==[("ok",)],
+                      "Pre-finalization audit failed")
+                check_cancelled(args)
+            monitor.update("finalize")
             journal.finish(summary)
+            monitor.update("shutdown")
             if visual:
                 for k in range(steps):
                     retain(at(journal.db,k))
@@ -564,6 +593,9 @@ def launch(args):
     if args.validate_links:
         return validate_links(args.validate_links)
     with ExitStack() as inputs:
+        args = copy(args)
+        args.monitor = inputs.enter_context(Monitor(args))
+        args.monitor.guard(force=True)
         cfg = settings(args.warehouse)
         if getattr(args,"batch",None):
             cfg = batch.prepare(args,cfg,inputs)
@@ -678,5 +710,14 @@ def _launch(args,cfg):
             except (ConnectionError,TimeoutError,ssl.SSLEOFError,ssl.SSLZeroReturnError):
                 if attempt>=args.reconnect or not args.journal.is_file():
                     raise
+                check_cancelled(args)
+                # Never replay a finalized run after a late shutdown failure.
+                from storage.journal import read_db, read_header
+                from contextlib import closing
+                with closing(read_db(args.journal)) as db:
+                    if read_header(db)[1] is not None:
+                        raise
+                if getattr(args,"monitor",None):
+                    args.monitor.update("reconnect",attempt=attempt+2)
                 args.resume = True
                 time.sleep(min(5.,.25*2**min(attempt,5)))

@@ -7,6 +7,7 @@ import re
 import subprocess
 
 from common.protocol import check
+from controller.connection import reap
 
 START = r'''set -eu
 umask 077
@@ -29,7 +30,7 @@ exec "$base/.tools/isaacsim/python.sh" -B -u "$worker/src/physics_worker.py" --e
 def endpoint(alias):
     check(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,252}",alias),"Invalid SSH alias")
     args = ["ssh","-T","-o","BatchMode=yes","-o","ConnectTimeout=12","-o","StrictHostKeyChecking=yes",
-            "-o","UpdateHostKeys=no","-o","ServerAliveInterval=15",alias,START]
+            "-o","UpdateHostKeys=no","-o","ServerAliveInterval=15","-o","ServerAliveCountMax=3",alias,START]
     proc = subprocess.Popen(args,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,
                             creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
     ready = Queue()
@@ -52,10 +53,8 @@ def endpoint(alias):
         yield str(ipaddress.ip_address(pair[0])),int(pair[1])
     finally:
         try:
-            proc.wait(timeout=45)
-        except subprocess.TimeoutExpired:
-            proc.terminate()
-            proc.wait(timeout=10)
-        reader.join(3)
-        proc.stdout.close()
+            reap(proc)
+        finally:
+            reader.join(3)
+            proc.stdout.close()
     check(proc.returncode==0,"Remote worker exited with an error")

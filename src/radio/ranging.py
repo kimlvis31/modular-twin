@@ -11,6 +11,21 @@ from pathlib import Path
 import sys
 
 
+def _wait(future, seconds, operation):
+    """Keep host deadlines separate from simulated packet timeouts."""
+    try:
+        return future.result(timeout=seconds)
+    except Exception as exc:
+        # MATLAB has its own TimeoutError, distinct from the socket exception.
+        if type(exc).__name__ != "TimeoutError":
+            raise
+        try:
+            future.cancel()
+        except Exception as cleanup:
+            exc.add_note(str(cleanup))
+        raise RuntimeError(f"MATLAB {operation} timed out after {seconds}s") from exc
+
+
 def _dispatch(engines, keys, receiver, calls, gpu_batch=False):
     """Distribute only independent cache misses. Recover the caller's order."""
     count = min(len(engines),len(keys))
@@ -39,11 +54,11 @@ def _dispatch(engines, keys, receiver, calls, gpu_batch=False):
                 args += (True,)
             calls["batches"] += 1
         calls["engine_calls"] += 1
-        reply = method(*args,background=True) if count>1 else method(*args)
+        reply = method(*args,background=True)
         pending.append((group,reply))
     result = {}
     for group,reply in pending:
-        raw = reply.result() if count>1 else reply
+        raw = _wait(reply,300,"packet processing")
         items = [raw] if len(group)==1 else json.loads(raw)
         if gpu_batch and len(group)>1:
             calls["gpu_batches"] += items["batches"]
@@ -73,7 +88,7 @@ def ranging(backend, channel, receiver="peak", engines_count=None, gpu_fft=False
         engines = []
         gpu_names = []
         for _ in range(count):
-            worker = matlab.engine.start_matlab(options)
+            worker = _wait(matlab.engine.start_matlab(options,background=True),180,"startup")
             sessions.callback(worker.quit)
             worker.addpath(str(Path(__file__).resolve().parent / "matlab"), nargout=0)
             if gpu_fft:

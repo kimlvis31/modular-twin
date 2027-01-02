@@ -12,6 +12,20 @@ import sys
 from common.protocol import check, read_exact
 
 
+def reap(proc):
+    """Bound teardown of the specific process we launched."""
+    try:
+        proc.wait(timeout=45)
+    except subprocess.TimeoutExpired:
+        proc.terminate()
+        try:
+            proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait(timeout=10)
+
+
+
 @contextmanager
 def connection(engine, remote=None):
     if remote:
@@ -53,9 +67,5 @@ def connection(engine, remote=None):
                 check(secrets.compare_digest(read_exact(peer, 32), token), "Worker authentication")
                 yield peer
         finally:
-            try:
-                proc.wait(timeout=45)
-            except subprocess.TimeoutExpired:
-                proc.terminate()
-                proc.wait(timeout=10)
+            reap(proc)
         check(proc.returncode == 0, f"Worker exit {proc.returncode}")

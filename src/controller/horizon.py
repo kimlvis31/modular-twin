@@ -89,6 +89,7 @@ class Horizon:
         self.timeline = net.measure.temporal
         self.stats = self.timeline.stats
         self.active = {}
+        self.report = None
 
     def finish(self,k,slot,value):
         window = self.active[k]
@@ -101,6 +102,8 @@ class Horizon:
             self.notify()
 
     def notify(self):
+        if self.report:
+            self.report(computed=self.completed,active=len(self.active))
         if self.progress and (self.completed==self.total or self.completed%max(1,self.total//100)==0):
             print("RADIO",self.completed,self.total,flush=True)
 
@@ -145,6 +148,8 @@ class Horizon:
             "SELECT sum(sessions) FROM horizon_plan").fetchone()[0]
         began = perf_counter()
         try:
+            if self.report:
+                self.report('radio')
             Pool(self.timeline,self.cancel).run(self.windows(start),self.active)
         finally:
             self.work.flush()

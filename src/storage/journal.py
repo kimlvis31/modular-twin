@@ -333,6 +333,13 @@ def audit_journal(path):
         for k,blob,checksum in db.execute("SELECT k,payload,checksum FROM steps ORDER BY k"):
             row = unpack(blob)
             if cfg.get("firmware"):
+                clock = head["manifest"]["clock"]
+                n = clock["ticks_per_window"]
+                check(row["run_id"]==head["run_id"] and
+                      row["t0_ns"]==boundary(k*n,clock["physics_hz"]) and
+                      row["t1_ns"]==boundary((k+1)*n,clock["physics_hz"]) and
+                      row["poses"][0]["tick"]==k*n and row["poses"][-1]["tick"]==(k+1)*n,
+                      "Journal time boundary mismatch")
                 events.verify(db,row)
             check(k==count==row["step_id"] and digest(row)==checksum,"Damaged step")
             if cfg.get("interactive"):
@@ -393,6 +400,12 @@ def audit_journal(path):
         if cfg.get("firmware"):
             check(not db.execute("SELECT 1 FROM radio_events WHERE k<0 OR k>=?",(count,)).fetchone(),
                   "Unexpected radio event window")
+            if cfg.get("system"):
+                missing = db.execute("""SELECT 1 FROM radio_events e
+                    LEFT JOIN radio_events p ON p.condition=e.condition AND p.id=e.parent
+                    WHERE e.parent IS NOT NULL AND (p.id IS NULL OR p.ns>e.ns OR p.k>e.k)
+                    LIMIT 1""").fetchone()
+                check(not missing, "Missing or noncausal radio event parent")
         if head["manifest"].get("execution",{}).get("horizon"):
             from storage.horizon import verify
             verify(db,head["manifest"]["clock"]["windows"],count)
@@ -457,6 +470,9 @@ def recording(path):
     try:
         head,summary = read_header(db)
         cfg = head["manifest"]["config"]
+        if head["scene"].get("usd_assets"):
+            check(head["manifest_id"]=="m"+digest(head["manifest"]) and
+                  digest(head["scene"])==head["manifest"]["scene_hash"],"Recording scene mismatch")
         if summary is None:
             check(cfg.get("schedule_id"),"Incomplete recording. Resume the simulation before replay.")
             # Pin a committed prefix, never the future schedule or a pending radio report.

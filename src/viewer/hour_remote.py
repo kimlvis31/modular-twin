@@ -60,7 +60,7 @@ def registered_targets(authority=None, certs=None):
             yield name, Location(True, name)
 
 
-def recording(folder):
+def recording(folder, assets=None):
     info = json.loads((folder / 'provenance.json').read_text(encoding='utf8'))
     site=info.get('site','A03')
     if site not in ('A02','A03','A05'):
@@ -74,6 +74,20 @@ def recording(folder):
     if info.get('base') and site=='A03':
         policy='hour'
     hashes = dict(info['assets_sha256'], clip=digest)
+    # The schedule can predate the experiment's USD library. Keep the clip
+    # pinned to its provenance, but verify models against the actual run.
+    if assets:
+        for key in hashes.keys() - {"clip"}:
+            if key+".usda" in assets:
+                hashes[key] = assets[key+".usda"]
+    elif hashes.get("library/Worker") == "44b736978d8c8d42bfd972de8d7f605022c8571497053b6a8280372129f20d4f":
+        # Motion-only clips from 5f61403 predate the RF flags in 3e5432e.
+        # The two USD revisions have identical geometry and materials. Never
+        # apply this exception to a simulation with pinned experimental assets.
+        worker = scene_paths(ROOT, policy)["library/Worker"]
+        revised = "c4219dc03ac08a26ee46ced549d360a39b24b947d5d4ae59876e8054ca503c75"
+        if hashlib.sha256(worker.read_bytes()).hexdigest() == revised:
+            hashes["library/Worker"] = revised
     # The base facility references an inactive inspector even in truck-only exports.
     if policy == 'hour' and 'library/Worker' not in hashes:
         inspector = scene_paths(ROOT, policy)['library/Worker']
@@ -106,6 +120,7 @@ class Renderer(Thread):
     def __init__(self, folder, location):
         super().__init__(daemon=True)
         self.folder = folder
+        self.assets = None
         self.executed = self.clip = None
         self.location = location
         self.transport = 'JPEG'
@@ -134,7 +149,7 @@ class Renderer(Thread):
                 self.results.put(('error', str(exc) or 'Renderer disconnected'))
 
     def launch(self):
-        hello = recording(self.folder)
+        hello = recording(self.folder, self.assets)
         if self.executed is not None:
             from environments.warehouse.hour_export import make_usd
             # Build from committed positions. Do not touch the reference USD.

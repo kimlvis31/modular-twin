@@ -112,3 +112,20 @@ link occupancy, application state, device memory and pending commands.
 
 Legacy demos and older sensor recordings retain their original pipeline.
 Use the system configuration instead of `--assign` for new site runs.
+
+## Monitoring a run and recovering a journal
+
+For a 60-second run from the start of A03 with time-parallel reservations, use a new output name for each experiment.
+
+```text
+run.bat --warehouse scenarios/warehouse/a03_people.json --schedule a3_base --start-s 0 --seconds 60 --rt-deterministic --require-horizon --rt-workers 2 --matlab-engines 4 --journal outputs/example.sqlite --audit-run --run-log outputs/example.jsonl --reserve-mib 2048
+```
+
+For feedback-driven Batch, replace the scheduling and engine flags with `--sensing adaptive --window-parallel --rt-workers 2 --matlab-engines 2`. For lockstep physics on a registered host, replace those flags with `--interactive --physics isaac --worker-target HOST --reconnect 1 --sensing fixed --actuation risk`. Omit the host and reconnect flags for local Isaac Sim. All modes schedule radio work on firmware events.
+
+The optional JSONL file records transitions, errors and samples at roughly five-second intervals. Compare wall-clock `elapsed_s` with simulated `simulation_s`. In Fixed, `computed` counts completed radio windows, including work outside the contiguous committed prefix. Only `committed` windows have server checkpoints. The phase estimate requires three consecutive intervals with positive progress. It uses their recent minimum and maximum seconds per window and excludes later phases. Sampling includes the controller's resident bytes, system memory available, GPU-wide memory in MiB where supported, disk space and bytes occupied by SQLite, WAL and SHM. Separate engine processes and another host are outside controller RSS. Sample peaks can miss brief spikes. The storage projection uses recent growth in the current phase only.
+
+- `--journal-limit-mib N` and `--reserve-mib N` are optional stop thresholds. They are checked at safe boundaries and can overshoot between checks. Account for outstanding writes and other processes.
+- `--audit-run` validates the persisted windows, event index, path and decision hashes, and SQLite integrity before completion. The desktop simulation page uses this check. `--verify-journal FILE` can also inspect a committed prefix. A prefix alone does not certify completion.
+- Resume with the original command plus `--resume` after resolving the interruption. Keep the same journal, source files, modules, engine versions and inputs. Use a fresh log path or omit `--run-log`. You can change storage thresholds. Preserve the SQLite side files while the recording is active or interrupted.
+- A registered worker can reconnect on transport loss. Authentication, manifest mismatches and corrupt data require correction. A missing engine response is an execution failure, separate from a failed packet CRC. MATLAB startup has a 180-second deadline. The site packet and ray-tracing calls have 300-second deadlines. These limits use wall time.

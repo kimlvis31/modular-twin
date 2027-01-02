@@ -119,6 +119,7 @@ class Simulation(QWidget):
         self.choices = {}
         self.durations = {}
         self.cancelling = False
+        self.remaining = ''
         self.process = QProcess(self)
         self.process.setWorkingDirectory(str(ROOT))
         self.process.finished.connect(self.finished)
@@ -565,11 +566,31 @@ class Simulation(QWidget):
         *lines, self.fragment = (self.fragment + chunk).split(b'\n')
         for line in lines:
             parts = line.split()
+            if self.cancelling:
+                continue
+            if parts[:1]==[b"REMAINING"]:
+                self.remaining = ""
+                if len(parts)==4 and parts[1] in (b"radio",b"record"):
+                    try:
+                        low,high = map(float,parts[2:])
+                        self.remaining = f"   /   Stage estimate {low:.0f}-{high:.0f} s"
+                    except ValueError:
+                        pass
+            if len(parts)==2 and parts[0]==b"PHASE":
+                self.remaining = ""
+                message = {b"initialize":"Initializing devices", b"restore":"Restoring checkpoint",
+                           b"ssh":"Starting registered worker", b"connect":"Connecting to worker",
+                           b"physics_start":"Preparing physics", b"schedule":"Scheduling transmissions",
+                           b"reconnect":"Reconnecting worker", b"audit":"Checking recording",
+                           b"finalize":"Finalizing recording", b"shutdown":"Closing engines"}.get(parts[1])
+                if message:
+                    self.bar.setRange(0,0)
+                    self.status.setText(message)
             if len(parts)==3 and parts[0]==b"RADIO" and parts[1].isdigit() and parts[2].isdigit():
                 k,n = map(int,parts[1:])
                 self.bar.setRange(0,n)
                 self.bar.setValue(k)
-                self.status.setText(f"Radio   /   {k:,} of {n:,} windows complete")
+                self.status.setText(f"Radio   /   {k:,} of {n:,} windows complete" + self.remaining)
             if len(parts)==3 and parts[0]==b"TRACE" and parts[1].isdigit() and parts[2].isdigit():
                 k,n = map(int,parts[1:])
                 if getattr(self,"overlapping",False):
@@ -584,7 +605,7 @@ class Simulation(QWidget):
                 k, n = map(int,parts[1:])
                 self.bar.setRange(0,n)
                 self.bar.setValue(k)
-                self.status.setText(f"Recording   /   {k:,} of {n:,} steps   /   {self.path.name}")
+                self.status.setText(f"Recording   /   {k:,} of {n:,} steps   /   {self.path.name}" + self.remaining)
 
     def running(self):
         return self.process.state()!=QProcess.ProcessState.NotRunning
@@ -653,8 +674,9 @@ class Simulation(QWidget):
             location = self.target()
             if location and location.remote:
                 args.extend(["--worker-target",location.host,"--reconnect","1"])
+        self.remaining = ""
         self.overlapping = "--pipeline" in args
-        args.append('--viewer-run')
+        args.extend(['--viewer-run', '--audit-run'])
         self.cancelling = False
         self.output.clear()
         self.fragment = b''

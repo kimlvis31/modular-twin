@@ -76,6 +76,10 @@ def arguments(argv=None):
     p.add_argument("--parquet",type=Path,help="Export all per-link metrics from --render-run")
     p.add_argument("--journal",type=Path,help="Store committed windows and recoverable state in SQLite")
     p.add_argument("--resume",action="store_true")
+    p.add_argument("--run-log",type=Path,help="Create an exclusive JSONL progress and resource log")
+    p.add_argument("--audit-run",action="store_true",help="Check integrity before finalizing a journal")
+    p.add_argument("--journal-limit-mib",type=int,help="Stop at a safe boundary near this DB + WAL + SHM threshold")
+    p.add_argument("--reserve-mib",type=int,default=0,help="Stop when less disk space remains")
     p.add_argument("--reconnect",type=int,default=0,help="Bounded retries after worker connection loss")
     action.add_argument("--compare-receivers",action="store_true",help="DWM matched waveform benchmark")
     action.add_argument("--fit-materials",type=Path,help="Fit DWM3001CDK material corrections from isolated paths")
@@ -240,6 +244,14 @@ def arguments(argv=None):
         if args.journal:
             p.error("Specify a single SQLite recording path")
         args.journal, args.record = args.record, None
+    if args.reserve_mib<0 or (args.journal_limit_mib is not None and args.journal_limit_mib<=0):
+        p.error("Invalid storage threshold")
+    if (args.run_log or args.audit_run or args.reserve_mib or args.journal_limit_mib) and not args.journal:
+        p.error("Run monitoring requires an explicit journal")
+    if args.run_log and (args.run_log.suffix.lower()!=".jsonl" or
+                         any(path and args.run_log.resolve()==path.resolve()
+                             for path in (args.trace,args.record,args.dashboard,args.journal))):
+        p.error("Select a separate .jsonl run log")
     if (args.resume or args.reconnect) and (not args.journal or args.trace):
         p.error("Recovery requires --journal without --trace")
     if args.reconnect<0 or (args.journal and (not args.warehouse or args.plan_only)):

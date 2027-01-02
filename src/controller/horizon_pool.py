@@ -87,7 +87,7 @@ class Pool:
         self.stats["peak_queued"] = max(self.stats["peak_queued"],len(self.pending))
 
     def collect(self):
-        complete = wait(self.pending,return_when=FIRST_COMPLETED).done
+        complete = wait(self.pending,timeout=.5,return_when=FIRST_COMPLETED).done
         for future in complete:
             kind,group,_ = self.pending.pop(future)
             results,begin,end = future.result()

@@ -152,6 +152,8 @@ class Panes(QObject):
             return
         self.retiring = None
         self.renderer = Renderer(self.folder, self.location)
+        if getattr(self.viewer, "run", None):
+            self.renderer.assets = self.viewer.run["scene"].get("usd_assets")
         if self.viewer.scene.get("live_interval"):
             self.renderer.executed = self.viewer.scene
         self.renderer.size = rtc_size(self.resolution.currentData())

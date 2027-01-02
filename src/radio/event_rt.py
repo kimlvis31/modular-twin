@@ -3,6 +3,7 @@ from contextlib import contextmanager
 import json
 import math
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from time import perf_counter, perf_counter_ns
 import os
 from pathlib import Path
@@ -63,6 +64,15 @@ class Tracer:
         self.profile = Counter()
 
     def rpc(self,request):
+        # Bound both pipe writes and reads, including the first CUDA compilation.
+        future = self.io.submit(self.exchange,request)
+        try:
+            return future.result(timeout=300)
+        except TimeoutError as exc:
+            self.process.kill()
+            raise RuntimeError("Sionna RT did not respond within 300s") from exc
+
+    def exchange(self,request):
         self.process.stdin.write(encode(request)+b"\n")
         self.process.stdin.flush()
         line = self.process.stdout.readline()
@@ -118,18 +128,23 @@ def open_tracer(cfg,scene):
             stdout=subprocess.PIPE,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0)) as proc:
         try:
             tracer = Tracer(proc)
+            tracer.io = ThreadPoolExecutor(1,thread_name_prefix="rt-pipe")
             tracer.runtime = tracer.rpc(dict(site=cfg["schedule_id"],schedule=scene["schedule_hash"],
                                               source_json=json.dumps(scene["schedule"],separators=(",",":")),
                                               channel=cfg["device"]["channel"],settings=cfg["rt_events"]))
             check(tracer.runtime["inputs"]["assets"]==scene["usd_assets"],"Controller and RT assets differ")
             yield tracer
         finally:
-            proc.stdin.close()
+            tracer.io.shutdown()
+            try:
+                proc.stdin.close()
+            except BrokenPipeError:
+                pass
             try:
                 proc.wait(timeout=10)
             except subprocess.TimeoutExpired:
                 proc.kill()
-                proc.wait()
+                proc.wait(timeout=10)
 
 
 def serve():

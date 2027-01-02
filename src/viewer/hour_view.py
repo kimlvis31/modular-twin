@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 from time import monotonic
 
-from PySide6.QtCore import Qt, QRectF, QPointF, QTimer, Signal
+from PySide6.QtCore import Qt, QRectF, QPointF, QSignalBlocker, QTimer, Signal
 from PySide6.QtGui import QColor, QFontDatabase, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (QApplication, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
                                QComboBox, QSlider, QTableWidget, QTableWidgetItem, QHeaderView,
@@ -245,17 +245,17 @@ class HourViewer(QWidget):
             self.controls.addWidget(self.condition)
             self.pair = QComboBox()
             self.pair.setAccessibleName('Perceived link')
-            labels = {v:k for k,v in run['scene']['actor_ids'].items()}
+            actor_labels = {v:k for k,v in run['scene']['actor_ids'].items()}
             modules = run['scene']['radio_scene'].get('modules',{})
             def link_label(name):
                 info = modules.get(name)
                 if not info:
-                    return labels.get(name,name)
+                    return actor_labels.get(name,name)
                 body = info['device']
-                text = labels.get(body,body)
+                text = actor_labels.get(body,body)
                 return text if name == body else f"{text} / {info['name']}"
-            for d in run['frames'][0]['results'][self.condition.currentData()]['decisions']:
-                self.pair.addItem(' ↔ '.join(map(link_label,d['pair'])))
+            self.link_label = link_label
+            self.pair_keys = ()
             self.controls.addWidget(self.pair)
         self.map = Map(scene)
         self.panes = Panes(self, self.controls, Path(folder) if folder else None)
@@ -388,13 +388,26 @@ class HourViewer(QWidget):
             return
         frame = self.run['frames'][index]
         decisions = frame['results'][condition]['decisions']
-        selected = decisions[link]
+        # Reports arrive asynchronously, so a link's row can change between frames.
+        pairs = tuple(tuple(item['pair']) for item in decisions)
+        if pairs != self.pair_keys:
+            previous = self.pair_keys[link] if link >= 0 else None
+            with QSignalBlocker(self.pair):
+                self.pair.clear()
+                self.pair.addItems([' ↔ '.join(map(self.link_label, pair)) for pair in pairs])
+                if previous in pairs:
+                    self.pair.setCurrentIndex(pairs.index(previous))
+            self.pair_keys = pairs
+            link = self.pair.currentIndex()
+        selected = decisions[link] if link >= 0 else None
         self.sensors.present(index, condition, decisions)
         self.perceived.present(selected, decisions)
+        self.reading_key = index, condition, link
+        if selected is None:
+            return
         value = selected['range_m']
         distance = f'{value:.3f} m' if value is not None else 'No current range'
         self.perceived.detail = f"{distance}   ·   Risk {selected['risk']}   ·   {self.perceived.detail}"
-        self.reading_key = key
 
     def keyPressEvent(self, event):
         if event.key() == Qt.Key.Key_Escape:
