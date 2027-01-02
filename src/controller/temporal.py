@@ -1,6 +1,8 @@
 """Run independent firmware reservations. Each coroutine must yield at every hardware dependency."""
 from collections import Counter
-from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
+from concurrent.futures import ThreadPoolExecutor
+from types import SimpleNamespace
+from controller.horizon_pool import Pool
 from queue import SimpleQueue
 from time import perf_counter_ns
 from common.protocol import check
@@ -38,6 +40,25 @@ class Timeline:
 
     def run(self,streams):
         outputs = [None]*len(streams)
+        if self.pipeline:
+            # A single scheduler owns the coroutines and only submits jobs to idle
+            # engines. No thread is consumed waiting for a second device.
+            remaining = len(streams)
+            active = {0}
+            def finish(i,value):
+                nonlocal remaining
+                outputs[i] = value
+                remaining -= 1
+                if not remaining:
+                    active.clear()
+            nodes = [SimpleNamespace(k=0,cache=self.paths.cache,stream=stream,
+                                     finish=lambda value,i=i:finish(i,value))
+                     for i,stream in enumerate(streams)]
+            if nodes:
+                # One control window. Each reservation is disjoint by construction.
+                pool = Pool(self,lambda:None)
+                pool.run([nodes],active)
+            return outputs
         ready = list(range(len(streams)))
         pending = {}
         while ready or pending:
@@ -68,7 +89,7 @@ class Timeline:
             if ready or not pending:
                 continue
             self.stats["peak_queued"] = max(self.stats["peak_queued"],len(pending))
-            completed = wait(pending,return_when=FIRST_COMPLETED).done if self.pipeline else list(pending)
+            completed = list(pending)
             for future in completed:
                 kind,group = pending.pop(future)
                 results,elapsed = future.result()

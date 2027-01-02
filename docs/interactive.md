@@ -12,6 +12,12 @@ Use a new output path for each run. Add `--worker-target kbeeshome` for an insta
 
 The [Sionna RT path options](batch.md#sionna-rt-path-options) apply at each transmission using the executed poses.
 
+## Concurrent radio
+
+Enable **Parallel radio within each physics window** in Simulate or add `--concurrent-radio --rt-workers 2 --matlab-engines 4 --matlab-batch-size 1` to the command above. The default CLI path stays sequential. In the viewer, Automatic MATLAB batch size uses one ready operation in Interactive and Adaptive runs, and two in fixed Batch runs. The controller checks the selected hardware engines for session independence. It runs disjoint device reservations concurrently, waits for any shared device, and returns results in reservation order. It waits for the current pose before dispatch and for all results before control. Each PHY call uses the recorded transmission time and the live pose at that time.
+
+The setting uses CPU MATLAB sessions and Sionna RT on the controller. It does not enable a Batch scheduler, precompute future poses or start more Isaac Sim workers. Resume from the viewer restores the recorded radio settings. When resuming from the CLI, repeat the original settings.
+
 ## Timing and interpretation
 
 - The run starts on the base route at the selected time. The worker advances at 60 Hz. A command covers one control window and carries the vehicle, sequence and effective time. Each result acknowledges the command. The controller waits for motion, radio and decision results before advancing. Simulated time can run slower than wall time.

@@ -115,7 +115,7 @@ run.bat --rt-capture --site a3_base --start-s 328 --seconds 1 --firmware ds_twr 
 run.bat --verify-journal outputs/horizon.sqlite
 ```
 
-Use --time-parallel for automatic scope selection. --matlab-batch-size limits the number of ready receive operations per call. The full schedule overlaps ready RT and MATLAB operations by default. --pipeline enables asynchronous advancement for the window scheduler. --async-storage overlaps one ordered SQLite transaction. For a separate channel reuse comparison add --reuse-channels outputs/serial.sqlite and select a fresh output.
+Use --time-parallel for automatic scope selection. --matlab-batch-size limits the number of ready receive operations per call. The full schedule overlaps ready RT and MATLAB operations by default. With --pipeline the window scheduler submits only ready jobs to available engines. The full scheduler also prioritizes the next contiguous results for ordered server processing while distant windows continue in the radio pool. --async-storage overlaps one ordered SQLite transaction. For a separate channel reuse comparison add --reuse-channels outputs/serial.sqlite and select a fresh output.
 
 ### Progress, interruption and recovery
 
@@ -131,3 +131,16 @@ The progress bar counts radio windows and ordered output steps separately. Full 
 Compare execution_s and total wall time independently. The former includes planning, radio execution and ordered server processing. Worker startup can dominate short intervals. Compare path_sha256, decisions_sha256 and the condition summaries before interpreting speed changes. The decisions hash covers the full results of each committed window, including paths, received bytes, timing, energy and serial records.
 
 The temporal counters trace_cross_window, receive_cross_window and mixed_cross_window count pairs of intersecting worker calls containing different control windows. Their max_gap counterparts express the largest control-window separation in those pairs. Multiply by the control period for simulated seconds. The RT counter uses worker timestamps. The receiver counter measures calls to MATLAB. These intervals do not measure simultaneous GPU kernel occupancy. A missing counter means no such overlap was observed.
+
+### Comparing parallel runs
+
+Start with RT workers 2 and MATLAB engines 4 on a machine with sufficient RAM and GPU memory. These are independent process counts. Use the same input and a new journal for each comparison.
+
+```bat
+run.bat --warehouse scenarios/warehouse/a03_people.json --schedule a3_base --sensing fixed --seconds 1 --rt-deterministic --require-horizon --rt-workers 2 --matlab-engines 4 --matlab-batch-size 2 --pipeline --async-storage --audit-run --journal outputs/fixed-pipeline.sqlite
+run.bat --warehouse scenarios/warehouse/a03_people.json --schedule a3_base --sensing adaptive --seconds 1 --rt-deterministic --window-parallel --rt-workers 2 --matlab-engines 4 --matlab-batch-size 1 --pipeline --async-storage --audit-run --journal outputs/adaptive-pipeline.sqlite
+```
+
+The pipeline never merges transmission times. A receive job may already contain several receivers. The batch size bounds ready operations and does not delay dispatch to fill a batch. The full scheduler retains a single ordered commit path. It pauses staging before handing SQLite to the server and waits for any pending transaction before staging more work.
+
+For pipelined runs, performance.temporal reports busy_s (union of measured worker intervals), overlap_s (time with both RT and receiver activity), per-resource busy and dispatch times, job counts and early_handoffs. These measure host-side calls, not simultaneous GPU kernels. Staged radio time measures controller time spent advancing the fixed schedule, excluding overlapped server work. Journal preparation, compression, transaction and wait counters can overlap computation. Do not add concurrent counters to estimate elapsed time.

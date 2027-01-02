@@ -6,6 +6,27 @@ from heapq import heappush, heappop
 from common.protocol import check
 
 
+def prioritized(begin,end):
+    """Keep three out of four admissions near the ordered commit frontier."""
+    distant = spread(begin,end)
+    pending = set()
+    k = begin
+    while k<end:
+        for _ in range(3):
+            while k in pending:
+                pending.remove(k)
+                k += 1
+            if k>=end:
+                return
+            yield k
+            k += 1
+        for i in distant:
+            if i>=k:
+                pending.add(i)
+                yield i
+                break
+
+
 def spread(begin,end):
     """Visit widely separated control windows first, including both endpoints."""
     if begin>=end:
@@ -35,6 +56,8 @@ class Pool:
         self.pending = {}
         self.intervals = []
         self.overlaps = []
+        self.covered = {"trace":0,"receive":0}
+        self.union_end = 0
 
     def advance(self,node,reply=None):
         while True:
@@ -89,11 +112,13 @@ class Pool:
     def collect(self):
         complete = wait(self.pending,timeout=.5,return_when=FIRST_COMPLETED).done
         for future in complete:
-            kind,group,_ = self.pending.pop(future)
+            kind,group,submitted = self.pending.pop(future)
             results,begin,end = future.result()
             self.running[kind] -= 1
             self.stats[kind+"_worker_s"] += (end-begin)/1e9
             self.stats[kind+"_calls"] += 1
+            self.stats[kind+"_jobs"] += sum(1 if kind=="trace" else len(job) for _,job in group)
+            self.stats[kind+"_dispatch_s"] += max(0,begin-submitted)/1e9
             windows = {node.k for node,_ in group}
             heappush(self.intervals,(begin,end,kind,min(windows),max(windows)))
             offset = 0
@@ -107,6 +132,12 @@ class Pool:
         watermark = min((item[2] for item in self.pending.values()),default=perf_counter_ns())
         while self.intervals and self.intervals[0][0]<=watermark:
             begin,end,kind,first,last = heappop(self.intervals)
+            # Sweep start times in order. Include concurrent calls only once per resource.
+            self.stats[kind+"_busy_s"] += max(0,end-max(begin,self.covered[kind]))/1e9
+            self.covered[kind] = max(end,self.covered[kind])
+            self.stats["busy_s"] += max(0,end-max(begin,self.union_end))/1e9
+            self.union_end = max(end,self.union_end)
+            self.stats["overlap_s"] = max(0.,self.stats["trace_busy_s"]+self.stats["receive_busy_s"]-self.stats["busy_s"])
             self.overlaps = [x for x in self.overlaps if x[0]>begin]
             for finish,other,a,b in self.overlaps:
                 gap = max(b-first,last-a)
@@ -117,6 +148,10 @@ class Pool:
             self.overlaps.append((end,kind,first,last))
 
     def run(self,windows,active):
+        for _ in self.pump(windows,active):
+            pass
+
+    def pump(self,windows,active):
         # Keep a bounded number of windows resident. Producers can refill without
         # waiting for a slow reservation from another part of the schedule.
         high = max(8,2*sum(self.limit.values()))
@@ -138,6 +173,7 @@ class Pool:
                     new = [q for q in new if q]
                 self.submit()
                 if self.pending:
+                    yield None
                     self.collect()
                     self.measure()
                 elif active:
@@ -145,4 +181,6 @@ class Pool:
         finally:
             for future in self.pending:
                 future.cancel()
+            if self.pending:
+                wait(self.pending)
         self.measure()

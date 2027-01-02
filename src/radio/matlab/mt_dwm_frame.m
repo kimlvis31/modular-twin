@@ -2,7 +2,10 @@ function [wave,bits] = mt_dwm_frame(seed,address,cfg,crc,inject,payload)
 if nargin==6
     assert(numel(payload)==60);
     bytes = hex2dec(reshape(char(payload),2,[]).');
-    bits = crcGenerate(reshape((dec2bin(bytes,8)-'0').',[],1),crc);
+    % Only the byte representation is shared, never waveform or CRC state.
+    persistent octets
+    if isempty(octets), octets = (dec2bin(0:255,8)-'0').'; end
+    bits = crcGenerate(reshape(octets(:,bytes+1),[],1),crc);
 else
     % Compatibility with saved synthetic packet captures.
     rng(seed,"twister");

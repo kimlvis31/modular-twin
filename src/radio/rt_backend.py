@@ -96,6 +96,8 @@ class PathEngine:
             scene.edit(add=[obj for obj,_ in objects])
         self.owners = {obj.object_id:data.owners for obj,data in objects}
         self.scene = scene
+        self.frequency = CARRIERS[self.channel]
+        self.poses = {}
 
     def update(self, moving, positions):
         layout = {name:m.owners for name,m in moving.items()}
@@ -116,12 +118,19 @@ class PathEngine:
                 self.uploaded = moving
         for name,device in self.devices.items():
             xyz,yaw = positions[name]
-            device.position = list(xyz)
-            device.orientation = [yaw,0.,0.]
+            # Compare against this worker's last installed pose, including seeks.
+            pose = (tuple(xyz),yaw)
+            if self.poses.get(name)!=pose:
+                device.position = list(xyz)
+                device.orientation = [yaw,0.,0.]
+                self.poses[name] = pose
 
     def solve(self, frequency=None, **options):
         start = time.perf_counter()
-        self.scene.frequency = frequency or CARRIERS[self.channel]
+        target = frequency or CARRIERS[self.channel]
+        if self.frequency!=target:
+            self.scene.frequency = target
+            self.frequency = target
         solve_start = time.perf_counter_ns()
         paths = self.solver(self.scene, **(self.settings | options))
         gain, delay = paths.cir(normalize_delays=False,out_type="numpy")

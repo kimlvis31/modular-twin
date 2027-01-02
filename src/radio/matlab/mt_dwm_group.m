@@ -170,8 +170,10 @@ for k=1:numel(modes)
                 r.status = "foreign";
                 if isfield(o,"payload")
                     % Only decoded bits can cross the device boundary.
-                    bytes = bin2dec(char(reshape(payload(1:240),8,[]).'+'0'));
-                    r.decoded_hex = reshape(dec2hex(bytes,2).',1,[]);
+                    persistent hexBytes
+                    if isempty(hexBytes), hexBytes = dec2hex(0:255,2).'; end
+                    bytes = [128 64 32 16 8 4 2 1]*reshape(payload(1:240),8,[]);
+                    r.decoded_hex = reshape(hexBytes(:,bytes+1),1,[]);
                     r.status = "ok";
                     r.tof_ns = r.first_ns;
                 elseif all(payload(1:32)==double(bitget(uint32(o.address),32:-1:1).'))

@@ -174,7 +174,8 @@ def experiment(cfg, args, output=None):
     check(not cfg.get("radio_profile") or cfg.get("mac"),"Packet receiver requires MAC")
     check(not (args.radio=="matlab" and args.channel!="ideal" and cfg.get("mac") and
                not cfg.get("radio_profile")),"Waveform MAC requires a receiver profile")
-    temporal = getattr(args,"time_parallel",False)
+    concurrent = getattr(args,"concurrent_radio",False)
+    temporal = getattr(args,"time_parallel",False) or concurrent
     modular = bool(cfg.get("system"))
     specs = {} if modular else resolve(cfg["modules"],cfg.get("graph"))
     receiver = engine(cfg,"transceiver").create if modular else ranging
@@ -183,7 +184,12 @@ def experiment(cfg, args, output=None):
         check(cfg.get("rt_events") and not getattr(args,"sensor_source",None)
               and len(cfg["seeds"])==len(cfg["policies"])==1
               and args.channel=="auto", "Time parallelism requires a single base condition with isolated slots")
-        if modular and args.journal and not getattr(args,"window_parallel",False):
+        if concurrent:
+            check(modular and getattr(args,"interactive",False) and
+                  all(catalog("engines",d,"engine.py")[key].metadata.get("independent_sessions")
+                      for d,key in cfg["system"]["engines"].items()),
+                  "Concurrent radio requires independent hardware sessions")
+        if modular and not concurrent and args.journal and not getattr(args,"window_parallel",False):
             from controller.horizon import capability
             system = cfg["system"]
             compatible = all(catalog("engines",d,"engine.py")[key].metadata.get("independent_sessions")
@@ -245,7 +251,7 @@ def experiment(cfg, args, output=None):
         if live:
             meta["execution"].update(mode="interactive",input="worker")
         if temporal:
-            meta["execution"]["time_parallel"] = True
+            meta["execution"]["concurrent_radio" if concurrent else "time_parallel"] = True
         if sensors:
             meta["execution"].update(source=sensors.identity,condition=args.condition)
             meta["radio"] = "recorded"
@@ -397,6 +403,7 @@ def experiment(cfg, args, output=None):
             net.horizon = Horizon(net,journal,lambda:check_cancelled(args),getattr(args,"viewer_run",False))
             monitor.update("schedule")
             net.horizon.report = monitor.update
+            stack.callback(net.horizon.close)
             net.horizon.prepare(start,steps)
             cost["schedule"] = measure.temporal.stats["planning_s"]
             cost["staged_radio"] = measure.temporal.stats["radio_s"]
@@ -406,6 +413,8 @@ def experiment(cfg, args, output=None):
         tx_before = sum(net.stats["transmissions"] for net in networks.values())
         for k in range(start,steps):
             check_cancelled(args)
+            if horizon:
+                net.horizon.advance(k)
             if world and k>start and (k-start)%cfg["rate_hz"]==0:
                 ping = world.heartbeat(k)
                 ping_count += 1
@@ -473,6 +482,8 @@ def experiment(cfg, args, output=None):
         monitor.update(committed=steps)
         cost["commit"] += ack_wait
         cost["storage"] -= ack_wait
+        if horizon:
+            cost["staged_radio"] = measure.temporal.stats["radio_s"]
         elapsed = time.perf_counter()-ready
         summary = dict(timing=timing(cfg),runtime=meta["runtime"],run_id=run_id,manifest_id=mid,path_sha256=path_hash.hexdigest(),
                        decisions_sha256=trace_hash.hexdigest(),steps=steps,actors=len(scene["tracks"]),
@@ -491,6 +502,8 @@ def experiment(cfg, args, output=None):
             packet_calls=dict(measure.calls) if hasattr(measure,"calls") else None,
             packet_cache=measure.cache_info()._asdict() if hasattr(measure,"cache_info") else None,
             transport="tls" if remote else "local",ping_mean_ms=ping_total/ping_count)
+        if journal:
+            summary["performance"]["journal"] = dict(journal.profile)
         if latencies:
             latencies.sort()
             summary["performance"]["window_ms"] = {
@@ -510,7 +523,7 @@ def experiment(cfg, args, output=None):
             summary["performance"]["rt"] = dict(measure.tracer.profile)
         if temporal:
             measure.temporal.summary(summary["performance"])
-            summary["performance"]["scheduling"] = horizon or "window"
+            summary["performance"]["scheduling"] = "interactive_window" if concurrent else horizon or "window"
         if cfg.get("firmware") and not sensors:
             perf = summary["performance"]
             total_tx = sum(net.stats["transmissions"] for net in networks.values())-tx_before

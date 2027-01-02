@@ -190,6 +190,10 @@ class Batch(TestCase):
         self.assertTrue(panel.actuation.isVisible())
         self.assertFalse(panel.parallel.isVisible())
         self.assertFalse(panel.engines.isVisible())
+        panel.concurrent_radio.click()
+        app.processEvents()
+        self.assertTrue(panel.engines.isVisible() and panel.rt_workers.isVisible())
+        self.assertFalse(panel.pipeline.isVisible())
         flags = ["--warehouse",panel.scenario.currentData(),"--sensing","fixed","--journal","live.sqlite"]
         panel.physical_args(flags)
         panel.path = Path("live.sqlite")
@@ -199,6 +203,11 @@ class Batch(TestCase):
         panel.busy(False)
         live = arguments(flags)
         self.assertEqual(live.reconnect,1)
+        self.assertTrue(live.concurrent_radio and live.pipeline)
+        self.assertEqual(live.matlab_batch_size,1)
+        self.assertTrue(panel.receive_size.isVisible())
+        panel.receive_size.setCurrentIndex(panel.receive_size.findData(4))
+        self.assertFalse(live.time_parallel)
         self.assertTrue(panel.resume_run.isEnabled())
         self.assertTrue(live.interactive)
         self.assertEqual(selected(live),dict(los=False,specular=False,diffraction=True,diffuse=True,
@@ -218,6 +227,7 @@ class Batch(TestCase):
         flags = ["--warehouse",panel.scenario.currentData(),"--sensing","fixed"]
         panel.physical_args(flags)
         self.assertTrue(arguments(flags).require_horizon)
+        self.assertEqual(arguments(flags).matlab_batch_size,4)
         panel.parallel.setCurrentIndex(panel.parallel.findData("window"))
         self.assertEqual(panel.scope.text(),"Within each control window")
         flags = ["--warehouse",panel.scenario.currentData(),"--sensing","fixed"]
@@ -233,6 +243,7 @@ class Batch(TestCase):
             self.assertEqual(result.serial,i==1)
             self.assertEqual(result.time_parallel,i==0)
             self.assertEqual(panel.rt_workers.isVisible(),i==0)
+            self.assertEqual(panel.receive_size.isVisible(),i==0)
             self.assertEqual(panel.pipeline.isVisible(),i==0)
         panel.sensing.setCurrentIndex(0)
         self.assertFalse(panel.parallel.isVisible())

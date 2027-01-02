@@ -29,6 +29,29 @@ class TimeParallel(TestCase):
                     exec_.run([stream(0)])
                 self.assertEqual(exec_.rt.qsize(),2)
 
+    def test_priority_preserves_complete_reservations(self):
+        from controller.horizon_pool import prioritized
+        for count in (0,1,2,3,4,5,11,64,600,36000):
+            order = list(prioritized(7,7+count))
+            self.assertEqual(sorted(order),list(range(7,7+count)))
+            if count>=5:
+                self.assertEqual(order[:4],[7,8,9,6+count])
+
+    def test_bounded_pipeline_and_receive_order(self):
+        def stream(i):
+            yield "trace",(i,["tx"],["rx"])
+            values = yield "receive",[(1,"los",{"payload":str(j)}) for j in (i,i+100)]
+            return [int(x["decoded_hex"]) for x in values]
+        with ExitStack() as stack:
+            paths = SimpleNamespace(workers=[Radio()],stats=Counter(),cache={})
+            timeline = Timeline(paths,[Radio(),Radio()],stack,4,True)
+            out = timeline.run([stream(i) for i in range(24)])
+            self.assertEqual(out,[[i,i+100] for i in range(24)])
+            self.assertLessEqual(timeline.stats["peak_queued"],3)
+            self.assertEqual(timeline.stats["receive_jobs"],48)
+            self.assertEqual(timeline.stats["trace_calls"],24)
+            self.assertLessEqual(timeline.stats["overlap_s"],timeline.stats["busy_s"]+1e-9)
+
     def test_group_dependencies(self):
         plans = [dict(begin=i,end=i+1,devices=[name]) for i,name in enumerate("ABA")]
         groups = []

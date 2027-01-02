@@ -38,7 +38,8 @@ class Interactive(unittest.TestCase):
         from concurrent.futures import Future
         from unittest.mock import Mock
         from storage.journal import Journal
-        store = Mock(writer=None)
+        from collections import Counter
+        store = Mock(writer=None,profile=Counter(),header={"manifest":{"config":{"firmware":True}}})
         store.inputs.consume.return_value = {}
         store.inputs.latest = {}
         store.inputs.pending = {}
@@ -111,6 +112,11 @@ class Interactive(unittest.TestCase):
                  "--schedule","a3_base","--journal","live.sqlite"]
         args = arguments(flags)
         self.assertEqual((args.sensing,args.rt_workers),("fixed",1))
+        live = arguments(flags+["--concurrent-radio","--rt-workers","2","--matlab-engines","4"])
+        self.assertEqual((live.rt_workers,live.matlab_engines),(2,4))
+        self.assertTrue(live.pipeline and not live.time_parallel)
+        with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+            arguments(flags+["--concurrent-radio","--serial"])
         with redirect_stderr(StringIO()):
             self.assertTrue(arguments(flags+["--resume"]).resume)
             self.assertEqual(arguments(flags+["--reconnect","1"]).reconnect,1)

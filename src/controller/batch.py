@@ -162,7 +162,7 @@ class Paths:
         tracer = engine(cfg,"propagation").create if cfg.get("system") else open_tracer
         self.serial = getattr(args,"serial",False)
         count = getattr(args,"rt_workers",1)
-        check(count==1 or getattr(args,"time_parallel",False) or len(cfg["policies"])*len(cfg["seeds"])>1,
+        check(count==1 or getattr(args,"time_parallel",False) or getattr(args,"concurrent_radio",False) or len(cfg["policies"])*len(cfg["seeds"])>1,
               "Two workers need independent conditions. Select --sensing both.")
         if count>1:
             # Context stacks are isolated, including cleanup if a startup fails.
@@ -174,7 +174,7 @@ class Paths:
                   "Inconsistent RT workers")
         else:
             self.workers = [stack.enter_context(tracer(cfg,scene)) for _ in range(count)]
-        self.pool = stack.enter_context(ThreadPoolExecutor(count)) if count>1 and not getattr(args,"time_parallel",False) else None
+        self.pool = stack.enter_context(ThreadPoolExecutor(count)) if count>1 and not (getattr(args,"time_parallel",False) or getattr(args,"concurrent_radio",False)) else None
         self.runtime = self.workers[0].runtime
         self.cache = {}
         self.stats = Counter()

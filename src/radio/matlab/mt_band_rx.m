@@ -14,8 +14,12 @@ assert(n==fix(n) && n>=2 && n<=nfft*B/fs && all(rays(:,5)==n),"Invalid sub-band 
 assert(all(rays(:,4)>=0 & rays(:,4)<n & rays(:,4)==fix(rays(:,4))),"Invalid band index");
 % Half-open frequency slices, extending the two edge filters outside the
 % nominal RF bandwidth so the oversampled pulse has no artificial hard cutoff.
-f = (-nfft/2:nfft/2-1).' * (fs/nfft);
-owner = max(0,min(n-1,floor((f/B+0.5)*n)));
+persistent lastGrid owner
+if ~isequal(lastGrid,[fs B nfft n])
+    f = (-nfft/2:nfft/2-1).' * (fs/nfft);
+    owner = max(0,min(n-1,floor((f/B+0.5)*n)));
+    lastGrid = [fs B nfft n];
+end
 H = complex(zeros(nfft,1));
 bank = [];
 for i = unique(rays(:,4)).'

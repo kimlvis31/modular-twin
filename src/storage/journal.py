@@ -1,6 +1,8 @@
 """Crash-consistent warehouse run storage. One transaction per accepted interval."""
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+from collections import Counter
+from time import perf_counter
 from pathlib import Path
 import hashlib
 import json
@@ -89,6 +91,8 @@ def frame_of(row):
 class Journal:
     def __init__(self,path,resume,header,*,background=False,prepared=False):
         self.writer = ThreadPoolExecutor(1) if background else None
+        self.writer_db = None
+        self.profile = Counter()
         self.pending = None
         self.pending_keys = set()
         self.uri = path.resolve().as_uri()+"?mode=rw"
@@ -142,13 +146,24 @@ class Journal:
             task.result()
             self.pending_keys.clear()
 
+    def stop_writer(self):
+        if self.writer is not None:
+            try:
+                if self.writer_db is not None:
+                    self.writer.submit(self.writer_db.close).result()
+                    self.writer_db = None
+            finally:
+                self.writer.shutdown()
+                self.writer = None
+
     def close(self):
         try:
             self.flush()
         finally:
-            if self.writer:
-                self.writer.shutdown()
-            self.db.close()
+            try:
+                self.stop_writer()
+            finally:
+                self.db.close()
 
     def recover(self,networks,path_hash,trace_hash):
         for label,net in networks.items():
@@ -199,6 +214,7 @@ class Journal:
         return row["poses"]
 
     def commit(self,row,networks,path_hash,trace_hash,*,live_state=None,ack=None):
+        prepared = perf_counter()
         k = row["step_id"]
         row = dict(row,server_inputs=self.inputs.consume(row["results"],row["t0_ns"]))
         cp = dict(next=k+1,pending_inputs=[[label,r] for (label,_,_),r in self.inputs.pending.items()],
@@ -218,11 +234,16 @@ class Journal:
         if "actuation" in row:
             samples = truck_samples(row)
             live = pack(samples),digest(samples)
-        args = k,row["scene_s"],encoded,encode(cp),links,requests,live
+        # Create an immutable index from the same row, without parsing the full
+        # pose/decision JSON a second time. No mutable model crosses threads.
+        index = tuple(events.rows(row)) if self.header["manifest"]["config"].get("firmware") else ()
+        args = k,row["scene_s"],encoded,encode(cp),links,requests,live,index
+        self.profile["prepare_s"] += perf_counter()-prepared
+        wait_at = perf_counter()
         self.flush()
+        self.profile["wait_s"] += perf_counter()-wait_at
         self.ack_wait = 0.
         if ack is not None:
-            from time import perf_counter
             before = perf_counter()
             ack.result()
             self.ack_wait = perf_counter()-before
@@ -232,28 +253,35 @@ class Journal:
         else:
             self.write_transaction(*args)
 
-    def write_transaction(self,k,t,row,cp,links,requests,live=None):
+    def write_transaction(self,k,t,row,cp,links,requests,live=None,index=()):
+        began = perf_counter()
         checkpoint = b'['+cp+b',"'+hashlib.sha256(cp).hexdigest().encode()+b'"]'
         # SQLite connections stay on the thread that opened them.
-        from contextlib import nullcontext
-        conn = closing(sqlite3.connect(self.uri,uri=True)) if self.writer else nullcontext(self.db)
-        with conn as db, db:
-            if self.writer:
-                db.execute("PRAGMA synchronous=FULL")
-            if self.header["manifest"]["config"].get("firmware"):
-                db.executemany("INSERT INTO radio_events VALUES(?,?,?,?,?,?,?,?,?)",events.rows(json.loads(row)))
+        if self.writer and self.writer_db is None:
+            self.writer_db = sqlite3.connect(self.uri,uri=True)
+            self.writer_db.execute("PRAGMA synchronous=FULL")
+        db = self.writer_db if self.writer else self.db
+        payload = zlib.compress(row,1)
+        saved = zlib.compress(checkpoint,1)
+        self.profile["compress_s"] += perf_counter()-began
+        transaction = perf_counter()
+        with db:
+            if index:
+                db.executemany("INSERT INTO radio_events VALUES(?,?,?,?,?,?,?,?,?)",index)
             if self.header["manifest"].get("execution",{}).get("horizon"):
                 from storage.horizon import release
                 release(db,k)
-            db.execute("INSERT INTO steps VALUES(?,?,?,?)",(k,t,zlib.compress(row,1),hashlib.sha256(row).hexdigest()))
+            db.execute("INSERT INTO steps VALUES(?,?,?,?)",(k,t,payload,hashlib.sha256(row).hexdigest()))
             if live:
                 db.execute("INSERT INTO live_motion VALUES(?,?,?)",(k,*live))
             db.executemany("INSERT INTO links VALUES(?,?,?,?,?,?)",links)
             db.executemany("INSERT INTO requests VALUES(?,?,?)",requests)
-            db.execute("UPDATE run SET checkpoint=?",(zlib.compress(checkpoint,1),))
+            db.execute("UPDATE run SET checkpoint=?",(saved,))
+        self.profile["transaction_s"] += perf_counter()-transaction
 
     def finish(self,summary):
         self.flush()
+        self.stop_writer()
         with self.db:
             self.db.execute("UPDATE run SET summary=?",(pack(summary),))
         # Finalized runs should be portable as a single file. An active live

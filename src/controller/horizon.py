@@ -4,7 +4,7 @@ from time import perf_counter
 from types import SimpleNamespace
 
 from common.protocol import check, boundary, digest
-from controller.horizon_pool import Pool, spread
+from controller.horizon_pool import Pool, spread, prioritized
 from hardware.engine import Interval
 from hardware.firmware import discover
 from hardware.serial import Ports
@@ -84,6 +84,8 @@ class Horizon:
     def __init__(self,net,journal,cancel,progress):
         self.net = net
         self.work = Work(journal.db)
+        self.journal = journal
+        self.pump = None
         self.cancel = cancel
         self.progress = progress
         self.timeline = net.measure.temporal
@@ -109,7 +111,8 @@ class Horizon:
 
     def windows(self,start):
         net = self.net
-        for k in spread(start,self.total):
+        order = prioritized if self.timeline.pipeline else spread
+        for k in order(start,self.total):
             self.cancel()
             entries,key,done = self.work.tasks(k)
             if done or not entries:
@@ -146,15 +149,39 @@ class Horizon:
         self.stats["scheduled_windows"] = windows
         self.stats["scheduled_sessions"] = self.work.db.execute(
             "SELECT sum(sessions) FROM horizon_plan").fetchone()[0]
+        if self.report:
+            self.report('radio')
+        self.pump = Pool(self.timeline,self.cancel).pump(self.windows(start),self.active)
+        self.stats["radio_s"] = 0.
+        if not self.timeline.pipeline or start==windows:
+            self.advance(None)
+
+    def close(self):
+        if self.pump is not None:
+            self.pump.close()
+            self.work.flush()
+            self.pump = None
+
+    def advance(self,k):
+        """Yield the SQLite connection to ordered processing while PHY calls run."""
+        if self.pump is None:
+            return
+        last = k is None or k+1==self.total
+        if not last and self.work.db.execute("SELECT 1 FROM horizon_results WHERE k=?",(k,)).fetchone():
+            return
+        self.journal.flush()
         began = perf_counter()
         try:
-            if self.report:
-                self.report('radio')
-            Pool(self.timeline,self.cancel).run(self.windows(start),self.active)
+            for _ in self.pump:
+                if not last and self.work.db.execute("SELECT 1 FROM horizon_results WHERE k=?",(k,)).fetchone():
+                    self.stats["early_handoffs"] += 1
+                    break
+            else:
+                check(self.completed==self.total,"Missing firmware results")
+                self.pump = None
         finally:
             self.work.flush()
-        check(self.completed==windows,"Missing firmware results")
-        self.stats["radio_s"] = perf_counter()-began
+            self.stats["radio_s"] += perf_counter()-began
 
     def read(self,k,plans):
         entries,output = self.work.result(k)

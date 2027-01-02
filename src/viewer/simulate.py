@@ -99,6 +99,10 @@ def resume_arguments(path):
                 args.append(flag(key,enabled=rt[key]))
             else:
                 args.extend([flag(key),str(int(rt[key]))])
+    if m["execution"].get("concurrent_radio"):
+        args.extend(["--concurrent-radio","--rt-workers",str(m["execution"]["rt_workers"]),
+                     "--matlab-engines",str(m["runtime"]["engines"]),
+                     "--matlab-batch-size",str(m["execution"]["matlab_batch_size"])])
     if m["execution"]["serial"]:
         args.append("--serial")
     if m["runtime"].get("gpu_batch"):
@@ -214,19 +218,29 @@ class Simulation(QWidget):
         self.subbands.setRange(1,MAX_SUBBANDS)
         self.subbands.setValue(DEFAULT_SUBBANDS)
         self.subbands.setToolTip("Each interval requires a separate trace at the same transmission time.")
+        self.concurrent_radio = QCheckBox("Parallel radio within each physics window")
+        self.concurrent_radio.setToolTip("Preserve the control barrier. Only independent device reservations can overlap.")
+        self.concurrent_radio.toggled.connect(self.execution_options)
+        fields.addRow(self.concurrent_radio)
         self.rt_workers = QSpinBox()
         self.rt_workers.setRange(1,8)
         self.rt_workers.setValue(2)
         self.rt_workers.setToolTip("Independent CUDA scenes for confirmed radio transmissions.")
         fields.addRow("RT workers",self.rt_workers)
         self.pipeline = QCheckBox("Overlap RT and MATLAB")
-        self.pipeline.setToolTip("Overlap one ordered SQLite write. Full schedules always overlap ready RT and MATLAB calls.")
+        self.pipeline.setToolTip("Process completed radio work immediately and overlap one ordered SQLite write.")
         fields.addRow(self.pipeline)
         self.engines = QSpinBox()
         self.engines.setRange(1,8)
         self.engines.setValue(4)
-        self.engines.setToolTip('Batch supports up to eight parallel CPU sessions. Use fewer to reduce memory use.')
+        self.engines.setToolTip('Up to eight independent CPU sessions. Use fewer to reduce memory use.')
         fields.addRow('MATLAB engines',self.engines)
+        self.receive_size = QComboBox()
+        self.receive_size.addItem("Automatic",None)
+        for size in (1,2,4,8):
+            self.receive_size.addItem(str(size),size)
+        self.receive_size.setToolTip("Ready receive operations per call. Automatic uses 2 for fixed Batch and 1 for Adaptive or Interactive.")
+        fields.addRow("MATLAB batch size",self.receive_size)
         self.gpu_fft = QCheckBox('GPU receiver FFT')
         self.gpu_fft.setToolTip('Experimental. Requires local MATLAB Parallel Computing Toolbox. Speed depends on hardware.')
         fields.addRow('Acceleration',self.gpu_fft)
@@ -428,8 +442,12 @@ class Simulation(QWidget):
         for box in [*self.programs.values(),self.baud]:
             self.fields.setRowVisible(box,base)
         self.engines.setMaximum(8)
-        for box in (self.rt_workers,self.pipeline):
-            self.fields.setRowVisible(box,base and single and not live and self.parallel.currentData()!="serial")
+        self.fields.setRowVisible(self.concurrent_radio,live)
+        parallel_live = live and self.concurrent_radio.isChecked()
+        batch_options = base and single and not live and self.parallel.currentData()!="serial"
+        self.fields.setRowVisible(self.rt_workers,batch_options or parallel_live)
+        self.fields.setRowVisible(self.receive_size,batch_options or parallel_live)
+        self.fields.setRowVisible(self.pipeline,batch_options)
         self.fields.setRowVisible(self.parallel,base and single and not live)
         self.fields.setRowVisible(self.scope,base and single and not live)
         if base and single and not live:
@@ -448,8 +466,8 @@ class Simulation(QWidget):
             elif fixed and mode=="parallel" and not available:
                 scope = "Within each control window"
             self.scope.setText(scope)
-            self.pipeline.setText("Overlap SQLite writes" if available and mode!="window" else "Overlap RT and MATLAB")
-        self.fields.setRowVisible(self.engines,(base and not live and single and self.parallel.currentData()!="serial")
+            self.pipeline.setText("Overlap radio, server and storage" if available and mode!="window" else "Overlap RT and MATLAB")
+        self.fields.setRowVisible(self.engines,batch_options or parallel_live
                                   or (not base and self.config["jobs"]=="a03_people" and self.input_kind!="sensors"))
         self.fields.setRowVisible(self.gpu_fft,not live and self.input_kind!="sensors" and
                                   self.radio.currentData() in ("5","9") and
@@ -711,6 +729,10 @@ class Simulation(QWidget):
                 args.extend(["--subbands",str(self.subbands.value())])
             if not self.input_kind and self.mode.currentData()=="interactive":
                 args.extend(["--interactive","--physics","isaac","--actuation",self.actuation.currentData()])
+                if self.concurrent_radio.isChecked():
+                    args.extend(["--concurrent-radio","--rt-workers",str(self.rt_workers.value()),
+                                 "--matlab-engines",str(self.engines.value()),
+                                 "--matlab-batch-size",str(self.receive_size.currentData() or 1)])
             elif self.sensing.currentData()!="both":
                 if self.parallel.currentData()=="serial":
                     args.append("--serial")
@@ -722,7 +744,8 @@ class Simulation(QWidget):
                     elif selected=="parallel" and self.system.period.value()>0 and self.system.independent():
                         flag_name = "--require-horizon"
                     args.extend([flag_name,"--matlab-engines",str(self.engines.value())])
-                    args.extend(["--rt-workers",str(self.rt_workers.value())])
+                    width = self.receive_size.currentData() or (2 if self.system.period.value()>0 else 1)
+                    args.extend(["--rt-workers",str(self.rt_workers.value()),"--matlab-batch-size",str(width)])
                     if self.pipeline.isChecked():
                         args.extend(["--pipeline","--async-storage"])
         elif self.config['jobs']=='a03_people':

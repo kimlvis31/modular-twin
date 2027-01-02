@@ -53,6 +53,8 @@ def arguments(argv=None):
                    help="Drive a base schedule in lockstep using the physics worker")
     p.add_argument("--actuation",choices=("risk","observe"),
                    help="Brake on high risk or monitor the same route without intervention")
+    p.add_argument("--concurrent-radio",action="store_true",
+                   help="Overlap independent radio work inside the current Interactive window")
     p.add_argument("--pipeline",action="store_true",help="Overlap independent confirmed radio work")
     p.add_argument("--time-parallel",action="store_true",help="Schedule independent reservations across the fixed horizon or within adaptive windows")
     p.add_argument("--window-parallel",action="store_true",help="Keep the window-local scheduler for comparison")
@@ -160,11 +162,13 @@ def arguments(argv=None):
         p.error("--worker-target requires Interactive with --physics isaac and no --remote")
     if args.actuation and not args.interactive:
         p.error("--actuation requires --interactive")
+    if args.concurrent_radio and (not args.interactive or args.serial or args.uwb_gpu or args.uwb_gpu_batch):
+        p.error("--concurrent-radio requires Interactive and CPU MATLAB sessions")
     if args.interactive:
         if (args.schedule not in ("a2_base","a3_base","a5_base") or not args.warehouse
                 or not args.journal or args.sensing=="both" or args.batch or args.rt_capture
                 or args.reuse_channels or args.time_parallel
-                or args.rt_workers not in (None,1) or args.matlab_engines not in (None,1)
+                or (not args.concurrent_radio and (args.rt_workers not in (None,1) or args.matlab_engines not in (None,1)))
                 or args.desktop or args.camera or args.record or args.dashboard or args.plan_only):
             p.error("Interactive requires a single base schedule and a journal. "
                     "Use one policy and one worker without precomputation.")
@@ -211,10 +215,12 @@ def arguments(argv=None):
     if (args.input and not args.batch) or ((args.reuse_channels or args.serial or args.rt_workers>1)
             and not (args.batch=="physical" or args.rt_capture or args.schedule in ("a2_base","a3_base","a5_base"))):
         p.error("Select a base communication run for RT options and --batch for --input")
-    if (args.pipeline or args.matlab_batch_size) and not args.time_parallel:
+    if args.concurrent_radio:
+        args.pipeline = True
+    if (args.pipeline or args.matlab_batch_size) and not (args.time_parallel or args.concurrent_radio):
         p.error("Pipeline and receiver grouping require --time-parallel")
     engine_limit = 8
-    if args.time_parallel and (not (args.batch=="physical" or args.rt_capture or
+    if (args.time_parallel or args.concurrent_radio) and (not (args.batch=="physical" or args.rt_capture or
             args.schedule in ("a2_base","a3_base","a5_base")) or args.serial or args.sensing=="both"
             or args.uwb_gpu_batch or args.uwb_gpu or (args.matlab_engines or 1)>engine_limit):
         p.error(f"--time-parallel requires one base policy, 1-{engine_limit} CPU MATLAB engines and no --serial")
