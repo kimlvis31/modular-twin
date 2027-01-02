@@ -1,0 +1,15 @@
+{
+  "name": "DS-TWR + wireless report",
+  "default": true,
+  "api": 2,
+  "roles": [
+    "anchor",
+    "tag"
+  ],
+  "scheduling": {
+    "fixed": true,
+    "adaptive": true,
+    "independent_sessions": true,
+    "conditional_transmissions": true
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "domain": "controller",
+  "id": "baseline",
+  "api": 1,
+  "version": "1.0.0",
+  "engines": [
+    "simple"
+  ],
+  "calendar": true,
+  "topics": "reports",
+  "checkpoint": true
+}

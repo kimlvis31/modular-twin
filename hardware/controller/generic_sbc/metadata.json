@@ -1,0 +1,10 @@
+{
+  "id": "generic_sbc",
+  "domain": "controller",
+  "api": 1,
+  "ports": {
+    "uart": 4,
+    "usb": 4
+  },
+  "wifi": true
+}

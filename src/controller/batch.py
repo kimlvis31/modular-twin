@@ -8,8 +8,7 @@ from time import perf_counter
 from common.protocol import check, digest, boundary
 from environments.warehouse.base import SITES
 from evaluation import metrics
-from network.medium import Network
-from network.packets import drive
+from network.server import Network
 from radio.event_rt import open_tracer
 from radio.rt_options import normalized
 from radio.profile import SCHEMAS, OBS
@@ -58,7 +57,7 @@ class Source:
         head,end = read_header(self.db)
         self.meta,self.scene = head["manifest"],head["scene"]
         self.cfg = self.meta["config"]
-        check(end and self.meta["clock"].get("radio_trigger") in ("mac_tx","fixed-tx-v1")
+        check(end and self.meta["clock"].get("radio_trigger") in ("mac_tx","fixed-tx-v1","firmware_tx")
               and self.cfg.get("schedule_id") in SITES
               and head["manifest_id"]=="m"+digest(self.meta)==end["manifest_id"]
               and digest(self.scene)==self.meta["scene_hash"]
@@ -98,10 +97,13 @@ def prepare(args,cfg,stack):
         label = args.condition or (next(iter(labels)) if len(labels)==1 else None)
         check(label in labels,"Choose --condition from "+", ".join(labels))
         seed,policy = label.split("/")
-        check(labels[label].get("delivered",0)>0,"No delivered sensor measurements in this condition")
+        check(labels[label].get("delivered",0)>0 or labels[label].get("serial_frames",0)>0,"No delivered sensor measurements in this condition")
         args.condition = label
         args.receiver = src.meta["receiver"]
         cfg = deepcopy(src.cfg)
+        # Historical policy flags remain in the source manifest only.
+        for legacy in ("ideal_schedule","reception_model"):
+            cfg.pop(legacy,None)
         cfg["seeds"],cfg["policies"] = [int(seed)],[policy]
     return cfg
 
@@ -118,12 +120,18 @@ class SensorNetwork(Network):
         if limit:
             budget = min(budget,max(0,limit-self.stats["attempts"]))
         decisions = self.decide(ctx,world,budget)
+        self.frames = record.get("server_frames",[])
         received = {tuple(d["pair"]):d["received"] for d in record["decisions"]}
         check(len(received)==len(decisions) and all(
             received.get(d["pair"])==d["received"] for d in decisions),"Recorded receipt mismatch")
         self.book.clear()
+        for r in record.get("reports",[]):
+            SCHEMAS[OBS][1]([r])
+            check(r["measured_ns"]<=r["completed_ns"]<=self.elapsed and
+                  r["completed_ns"]<=r["available_ns"],"Invalid serial arrival")
+            self.pairs[tuple(r["pair"])].inbox.append(r)
         for item in record["attempts"]:
-            if item.get("report"):
+            if "reports" not in record and item.get("report"):
                 r = item["report"]
                 SCHEMAS[OBS][1]([r])
                 check(item["status"]=="ok" and r["pair"]==item["pair"]
@@ -131,7 +139,7 @@ class SensorNetwork(Network):
                       and r["completed_ns"]<=self.elapsed, "Invalid recorded report")
                 self.pairs[tuple(r["pair"])].inbox.append(r)
         self.stats["attempts"] += len(record["attempts"])
-        return dict(decisions=decisions,attempts=record["attempts"],recorded_radio=True)
+        return dict(record,decisions=decisions,recorded_radio=True)
 
     def summary(self):
         values = metrics.summary(self.grid,self.stats,0,self.elapsed)
@@ -150,20 +158,22 @@ def key(job):
 class Paths:
     """Bound cache to one control window. One CUDA process owns each scene."""
     def __init__(self,cfg,scene,args,stack,code):
+        from core.domains import engine
+        tracer = engine(cfg,"propagation").create if cfg.get("system") else open_tracer
         self.serial = getattr(args,"serial",False)
         count = getattr(args,"rt_workers",1)
-        check(count==1 or cfg.get("ideal_schedule") or getattr(args,"time_parallel",False) or len(cfg["policies"])*len(cfg["seeds"])>1,
+        check(count==1 or getattr(args,"time_parallel",False) or len(cfg["policies"])*len(cfg["seeds"])>1,
               "Two workers need independent conditions. Select --sensing both.")
-        if count>1 and cfg.get("ideal_schedule"):
+        if count>1:
             # Context stacks are isolated, including cleanup if a startup fails.
             owners = [stack.enter_context(ExitStack()) for _ in range(count)]
             with ThreadPoolExecutor(count) as startup:
                 self.workers = list(startup.map(
-                    lambda owner: owner.enter_context(open_tracer(cfg,scene)), owners))
+                    lambda owner: owner.enter_context(tracer(cfg,scene)), owners))
             check(all(worker.runtime==self.workers[0].runtime for worker in self.workers),
                   "Inconsistent RT workers")
         else:
-            self.workers = [stack.enter_context(open_tracer(cfg,scene)) for _ in range(count)]
+            self.workers = [stack.enter_context(tracer(cfg,scene)) for _ in range(count)]
         self.pool = stack.enter_context(ThreadPoolExecutor(count)) if count>1 and not getattr(args,"time_parallel",False) else None
         self.runtime = self.workers[0].runtime
         self.cache = {}
@@ -198,11 +208,6 @@ class Paths:
         self.cache = self.recorded(k)
 
     def recorded(self,k):
-        if hasattr(self,"sealed"):
-            from controller.propagation import lookup
-            if hasattr(self,"pipeline"):
-                self.pipeline.wait(k)
-            return lookup(self.sealed,k)
         table = {}
         if not self.source:
             return table
@@ -213,13 +218,22 @@ class Paths:
         row = self.source.step(idx)
         for data in row["results"].values():
             for attempt in data["attempts"]:
+                by_time = {}
                 for leg in attempt["legs"]:
                     tx,rx = leg["tx"],leg["rx"]
                     t = leg["scene_ns"]
                     check(t==self.source.cfg["start_s"]*10**9+leg["tx_ns"],"Mismatched TX origin")
                     # A stored desired path alone cannot replace a multi-radio interference query.
-                    if self.source.cfg["mac"].get("parallel_limit")==1:
-                        table.setdefault((t,(tx,),(rx,)),{(tx,rx):(leg["tx_m"],leg["rx_m"],leg["propagation"])})
+                    if self.source.cfg.get("firmware") or self.source.cfg["mac"].get("parallel_limit")==1:
+                        value = leg["tx_m"],leg["rx_m"],leg["propagation"]
+                        table.setdefault((t,(tx,),(rx,)),{(tx,rx):value})
+                        if self.source.cfg.get("firmware"):
+                            by_time.setdefault(t,{})[tx,rx] = value
+                for t,links in by_time.items():
+                    senders = tuple(dict.fromkeys(tx for tx,_ in links))
+                    listeners = tuple(dict.fromkeys(rx for _,rx in links))
+                    if len(links)==len(senders)*len(listeners):
+                        table.setdefault((t,senders,listeners),links)
         self.stats["read_s"] += perf_counter()-start
         return table
 
@@ -227,7 +241,6 @@ class Paths:
         start = perf_counter()
         keys = [key(job) for job in jobs]
         missing = list(dict.fromkeys(k for k in keys if k not in self.cache))
-        check(not missing or not hasattr(self,"sealed"),"TX is outside the sealed propagation schedule")
         self.stats["requested"] += len(keys)
         self.stats["reused"] += len(keys)-len(missing)
         for offset in range(0,len(missing),len(self.workers)):
@@ -240,7 +253,7 @@ class Paths:
             else:
                 self.cache[group[0]] = self.workers[0].trace(*group[0])
         result = [self.cache[k] for k in keys]
-        if self.serial and not self.source and not hasattr(self,"sealed"):
+        if self.serial and not self.source:
             self.cache.clear()
         self.stats["dispatch_s"] += perf_counter()-start
         return result
@@ -252,9 +265,6 @@ def decisions(networks,ctx,window,args,measure,observed=None):
         record = observed["results"][args.condition]
         return {label:net.consume(ctx,window,record) for label,net in networks.items()}
     tracer = getattr(measure,"tracer",None)
-    if isinstance(tracer,Paths) and not getattr(measure,"temporal",None):
+    if isinstance(tracer,Paths):
         tracer.begin(ctx["step_id"])
-        if not tracer.serial and len(networks)>1:
-            rows = drive([n.events(ctx,window) for n in networks.values()],measure)
-            return dict(zip(networks,rows,strict=True))
     return {label:net.step(ctx,window) for label,net in networks.items()}

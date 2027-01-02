@@ -52,82 +52,6 @@ class Batch(TestCase):
             with self.assertRaisesRegex(ValueError,"already completed"):
                 launch(arguments(flags))
 
-    @skipUnless(os.environ.get("MT_TEST_DIR"),"Requires a scratch folder")
-    def test_propagation_resume(self):
-        from controller.propagation import precompute, lookup
-        args = SimpleNamespace(journal=Path(os.environ["MT_TEST_DIR"])/(uuid4().hex+".db"),resume=False)
-        paths = SimpleNamespace(source=None,workers=[Radio(),Radio()],recorded=lambda k:{})
-        calls = 0
-        def cancel():
-            nonlocal calls
-            calls += 1
-            if calls==134:
-                raise RuntimeError("cancelled")
-        rows = [(i,i//3,i+1,"tx","rx") for i in range(180)]
-        with patch("controller.propagation.schedule",return_value=iter(rows)):
-            with self.assertRaisesRegex(RuntimeError,"cancelled"):
-                precompute(None,60,paths,args,"same",cancel)
-        with self.assertRaisesRegex(ValueError,"No receiver checkpoint"):
-            audit_journal(args.journal)
-        args.resume = True
-        with self.assertRaisesRegex(ValueError,"mismatch"):
-            precompute(None,60,paths,args,"other",cancel)
-        exists,stats = precompute(None,60,paths,args,"same",cancel)
-        self.assertFalse(exists)
-        self.assertEqual(stats["resumed"],128)
-        self.assertEqual(sum(stats["worker_queries"]),52)
-        with closing(sqlite3.connect(args.journal)) as db:
-            self.assertEqual(len(lookup(db,0)),3)
-            db.execute("UPDATE propagation SET checksum='broken' WHERE seq=0")
-            with self.assertRaisesRegex(ValueError,"Corrupt precomputed"):
-                lookup(db,0)
-
-    @skipUnless(os.environ.get("MT_TEST_DIR"),"Requires a scratch folder")
-    def test_pipeline_failure_and_resume(self):
-        from controller.propagation import precompute, lookup
-        path = Path(os.environ["MT_TEST_DIR"])/(uuid4().hex+".db")
-        args = SimpleNamespace(journal=path,resume=False,pipeline=True)
-        radio = Radio()
-        paths = SimpleNamespace(source=None,workers=[radio],recorded=lambda k:{})
-        rows = [(i,i//3,i+1,"tx","rx") for i in range(12)]
-        original = radio.trace
-        def fail(t,tx,rx):
-            if t==5:
-                raise RuntimeError("RT stopped")
-            return original(t,tx,rx)
-        with patch("controller.propagation.schedule",return_value=iter(rows)):
-            precompute(None,4,paths,args,"fixed",lambda:None)
-        with ExitStack() as stack, patch.object(radio,"trace",fail):
-            pipeline = paths.start_pipeline(stack)
-            with self.assertRaisesRegex(RuntimeError,"RT stopped"):
-                pipeline.wait(2)
-        with closing(sqlite3.connect(path)) as db:
-            self.assertEqual(db.execute("SELECT count(paths) FROM propagation").fetchone()[0],4)
-            self.assertEqual(db.execute("SELECT sealed FROM propagation_meta").fetchone()[0],0)
-        args.resume = True
-        precompute(None,4,paths,args,"fixed",lambda:None)
-        with ExitStack() as stack, closing(sqlite3.connect(path)) as db:
-            pipeline = paths.start_pipeline(stack)
-            for k in range(4):
-                pipeline.wait(k)
-                self.assertEqual(len(lookup(db,k)),3)
-            self.assertEqual(pipeline.future.result()["resumed"],4)
-            self.assertEqual(db.execute("SELECT sealed FROM propagation_meta").fetchone()[0],1)
-
-    def test_sweep(self):
-        from controller.propagation import Overlap
-        from controller.temporal import overlap
-        intervals = [(5,12,2,"rt"),(1,8,1,"rt"),(8,14,1,"rt"),(15,21,3,"rt"),(12,16,4,"rt")]
-        sweep = Overlap()
-        for start,end,t,_ in intervals[:2]:
-            sweep.add((start,end),t)
-        sweep.advance(7)
-        for start,end,t,_ in intervals[2:]:
-            sweep.add((start,end),t)
-        sweep.advance(30)
-        self.assertEqual(sweep.shared,overlap(intervals))
-        self.assertFalse(sweep.pending)
-
     def test_frequency_models(self):
         from radio.device import frequency_plan
         from radio.event_rt import channel, spectral_channel, ray_rows
@@ -195,18 +119,14 @@ class Batch(TestCase):
                     arguments(["--batch","sensors","--input","one.db","--output","two.db"]+flags)
         self.assertEqual(arguments(["--batch","physical","--input","one.db","--output","two.db"]).channel,"auto")
 
-    def test_reception_options(self):
+    def test_firmware_options(self):
         flags = ["--input","a.sqlite","--output","b.sqlite"]
         physical = ["--batch","physical",*flags]
-        self.assertEqual(arguments(physical).reception_model,"ideal")
-        self.assertEqual(arguments(physical).sensing,"fixed")
-        self.assertEqual(arguments(physical).rt_workers,2)
-        self.assertEqual(arguments(physical+["--serial"]).rt_workers,1)
-        self.assertEqual(arguments(physical+["--rt-workers","4"]).rt_workers,4)
-        self.assertIsNone(arguments(["--rt-capture","--output","r.db"]).reception_model)
-        self.assertEqual(arguments(physical+["--reception-model","realistic"]).reception_model,"realistic")
+        self.assertEqual(arguments(physical+["--firmware","beacon"]).firmware,"beacon")
+        self.assertEqual(arguments(physical+["--time-parallel"]).rt_workers,2)
         with redirect_stderr(io.StringIO()):
-            for invalid in (["--batch","sensors",*flags,"--reception-model","ideal"],
+            for invalid in (["--batch","sensors",*flags,"--firmware","beacon"],
+                            physical+["--reception-model","ideal"],physical+["--baud","0"],
                             physical+["--time-parallel","--predict-grants"]):
                 with self.assertRaises(SystemExit):
                     arguments(invalid)
@@ -227,7 +147,7 @@ class Batch(TestCase):
         panel.scenario.setCurrentText("a3_base")
         panel.show()
         app.processEvents()
-        self.assertTrue(panel.reception.isVisible())
+        self.assertTrue(panel.programs["host"].isVisible())
         self.assertTrue(panel.frequency_model.isVisible())
         self.assertTrue(panel.effects_box.isVisible())
         from radio.rt_options import DEFAULTS, selected
@@ -262,7 +182,7 @@ class Batch(TestCase):
             parsed = arguments(args)
             self.assertEqual(parsed.frequency_model,mode)
             self.assertEqual(parsed.subbands,4 if mode=="subband" else None)
-        self.assertEqual(panel.reception.currentData(),"ideal")
+        self.assertEqual(panel.programs["host"].currentData(),"ds_twr")
         self.assertEqual(panel.sensing.currentData(),"fixed")
         panel.mode.setCurrentIndex(panel.mode.findData("interactive"))
         panel.target = lambda:SimpleNamespace(remote=True,host="lab")
@@ -288,34 +208,32 @@ class Batch(TestCase):
         no_diff = []
         panel.physical_args(no_diff)
         self.assertFalse(any("diffraction" in item for item in no_diff))
-        self.assertEqual((live.physics,live.worker_target,live.reception_model),("isaac","lab","realistic"))
+        self.assertEqual((live.physics,live.worker_target,live.firmware),("isaac","lab","ds_twr"))
         panel.mode.setCurrentIndex(0)
-        panel.reception.setCurrentIndex(0)
-        panel.engines.setValue(4)
-        for index,model in enumerate(("ideal","realistic")):
-            panel.reception.setCurrentIndex(index)
+        box = panel.programs["host"]
+        box.setCurrentIndex(box.findData("beacon"))
+        panel.baud.setValue(115200)
+        self.assertEqual(panel.scope.text(),"Full horizon")
+        panel.parallel.setCurrentIndex(panel.parallel.findData("parallel"))
+        flags = ["--warehouse",panel.scenario.currentData(),"--sensing","fixed"]
+        panel.physical_args(flags)
+        self.assertTrue(arguments(flags).require_horizon)
+        panel.parallel.setCurrentIndex(panel.parallel.findData("window"))
+        self.assertEqual(panel.scope.text(),"Within each control window")
+        flags = ["--warehouse",panel.scenario.currentData(),"--sensing","fixed"]
+        panel.physical_args(flags)
+        self.assertTrue(arguments(flags).window_parallel)
+        for i in range(2):
+            panel.parallel.setCurrentIndex(i)
             args = ["--warehouse",panel.scenario.currentData(),"--sensing","fixed"]
             panel.physical_args(args)
-            parsed = arguments(args)
-            self.assertEqual(panel.engines.maximum(),8 if model=="ideal" else 2)
-            self.assertEqual(parsed.matlab_engines,4 if model=="ideal" else 2)
-            self.assertEqual(parsed.reception_model,model)
-            self.assertTrue(parsed.time_parallel)
-            self.assertEqual(panel.rt_workers.isVisible(),model=="ideal")
-            self.assertEqual(panel.pipeline.isVisible(),model=="ideal")
-            self.assertEqual(panel.rt_workers.maximum(),8)
-            if model=="ideal":
-                panel.pipeline.setChecked(True)
-                flags = []
-                panel.physical_args(flags)
-                self.assertIn("--pipeline",flags)
-                self.assertIn("--async-storage",flags)
-            else:
-                self.assertFalse(parsed.pipeline)
-            self.assertEqual(parsed.rt_workers,2 if model=="ideal" else 1)
-        panel.parallel.setCurrentIndex(2)
-        panel.reception.setCurrentIndex(0)
-        self.assertEqual(panel.parallel.currentData(),"confirmed")
+            result = arguments(args)
+            self.assertEqual(result.firmware,"beacon")
+            self.assertEqual(result.baud,115200)
+            self.assertEqual(result.serial,i==1)
+            self.assertEqual(result.time_parallel,i==0)
+            self.assertEqual(panel.rt_workers.isVisible(),i==0)
+            self.assertEqual(panel.pipeline.isVisible(),i==0)
         panel.sensing.setCurrentIndex(0)
         self.assertFalse(panel.parallel.isVisible())
 
@@ -371,14 +289,11 @@ class Batch(TestCase):
         radio.profile = Counter()
         fake = SimpleNamespace(runtime={},packets=lambda jobs:[radio.packet(*j) for j in jobs])
         def receiver(*args):
-            with closing(read_db(run)) as db:
-                self.assertEqual(db.execute("SELECT count(paths) FROM propagation").fetchone()[0],96)
-                self.assertEqual(db.execute("SELECT sealed FROM propagation_meta").fetchone()[0],1)
             return nullcontext(fake)
         with patch("controller.experiment.ranging",side_effect=receiver), \
              patch("controller.batch.open_tracer",side_effect=lambda *a:nullcontext(radio)):
             original = launch(physical(run))
-            self.assertEqual(original["reception_model"],"ideal")
+            self.assertEqual(original["firmware"]["host"],"ds_twr")
             self.assertEqual(original["frequency_plan"]["model"],"center")
             from radio.rt_options import DEFAULTS
             for key,value in DEFAULTS.items():
@@ -391,20 +306,21 @@ class Batch(TestCase):
             with self.assertRaisesRegex(ValueError,"incompatible"):
                 launch(physical(other,"--frequency-model","subband","--subbands","2",
                                 "--reuse-channels",str(run)))
-            self.assertEqual(len(radio.times),96)
+            traces = len(radio.times)
+            self.assertGreater(traces,0)
             with closing(read_db(run)) as db:
-                self.assertEqual(db.execute("SELECT count(paths) FROM propagation").fetchone()[0],96)
-                self.assertEqual(db.execute("SELECT sealed FROM propagation_meta").fetchone()[0],1)
+                self.assertEqual(db.execute("SELECT count(*) FROM propagation_paths").fetchone()[0],traces)
+                self.assertEqual(db.execute("SELECT count(*) FROM tx_events").fetchone()[0],traces)
+                self.assertGreater(db.execute("SELECT count(*) FROM server_events").fetchone()[0],0)
             radio.times.clear()
             cached = launch(physical(other,"--reuse-channels",str(run),"--async-storage"))
             self.assertEqual(audit_journal(other)["steps"],10)
             self.assertEqual(cached["decisions_sha256"],original["decisions_sha256"])
             self.assertFalse(radio.times)
             with closing(sqlite3.connect(other)) as db:
-                from storage.journal import pack
-                db.execute("UPDATE propagation SET paths=? WHERE seq=0",(pack([]),))
+                db.execute("DELETE FROM radio_events WHERE kind='tx'")
                 db.commit()
-            with self.assertRaisesRegex(ValueError,"Propagation record mismatch"):
+            with self.assertRaisesRegex(ValueError,"Radio event index mismatch"):
                 audit_journal(other)
             # A stopped time executor must not journal speculative windows.
             from collections import namedtuple
@@ -416,7 +332,7 @@ class Batch(TestCase):
                                          "--matlab-engines","4","--matlab-batch-size",str(size)))
                 self.assertEqual(result["decisions_sha256"],original["decisions_sha256"])
                 self.assertEqual(result["runs"],original["runs"])
-                self.assertEqual(result["performance"]["propagation"]["reused"],96)
+                self.assertEqual(result["performance"]["rt"]["reused"],traces)
                 self.assertEqual(result["performance"]["temporal"]["matlab_batch_size"],size)
             timeline = root.with_suffix(".time.sqlite")
             def temporal():
@@ -441,7 +357,7 @@ class Batch(TestCase):
             mismatch.matlab_batch_size = 2
             with self.assertRaisesRegex(ValueError,"Resume manifest mismatch"):
                 launch(mismatch)
-            mismatch.reception_model = "realistic"
+            mismatch.firmware = "beacon"
             mismatch.matlab_engines = 2
             mismatch.matlab_batch_size = None
             with self.assertRaisesRegex(ValueError,"Resume manifest mismatch"):
@@ -474,6 +390,10 @@ class Batch(TestCase):
             self.assertEqual(recording["resumed_at"],3)
         self.assertEqual(recording["path_sha256"],original["path_sha256"])
         self.assertIsNone(recording["performance"]["packet_calls"])
+        after = recording["runs"]["31/fixed"]
+        self.assertTrue(after["recorded_radio"])
+        for field in ("tx_events","crc_checked","crc_passed","serial_frames","wifi_packets","energy_mj"):
+            self.assertEqual(after[field],original["runs"]["31/fixed"][field])
         self.assertEqual(audit_journal(sensors)["steps"],10)
         with closing(read_db(run)) as a, closing(read_db(sensors)) as b:
             for k in range(10):
@@ -487,3 +407,81 @@ class Batch(TestCase):
             db.execute("UPDATE run SET summary=NULL")
         with ExitStack() as stack,self.assertRaises(ValueError):
             batch.Source(run,stack)
+
+    @skipUnless(os.environ.get("MT_TEST_DIR") and (PROJECT/"outputs/a3_base/schedule.json").exists(),
+                "requires base schedule and scratch folder")
+    def test_crc_rejection_never_traces_a_speculative_reply(self):
+        from radio.device import AIR_NS
+        radio = Radio()
+        radio.runtime,radio.profile = {},Counter()
+        def reject(*args):
+            return dict(status="crc",crc_checked=True,crc_ok=False,decoded_hex=None,
+                        air_ns=AIR_NS,tof_ns=8.5)
+        radio.packet = reject
+        journal = Path(os.environ["MT_TEST_DIR"])/(uuid4().hex+".sqlite")
+        opts = arguments(["--warehouse","scenarios/warehouse/a03_people.json","--schedule","a3_base",
+                          "--start-s","328","--seconds","1","--journal",str(journal),
+                          "--rt-deterministic","--require-horizon"])
+        with patch("controller.experiment.ranging",return_value=nullcontext(
+                SimpleNamespace(runtime={},packets=radio.packets))), patch(
+                "controller.batch.open_tracer",return_value=nullcontext(radio)):
+            row = launch(opts)["runs"]["31/fixed"]
+        self.assertEqual((row["tx_events"],row["crc_checked"],row["crc_passed"]),(32,32,0))
+        self.assertEqual(sorted(t for t,_,_ in radio.times),
+                         [328000000000+k*100000000+i*1000000
+                          for k in (0,3,6,9) for i in range(1,9)])
+
+    @skipUnless(os.environ.get("MT_TEST_DIR") and (PROJECT/"outputs/a3_base/schedule.json").exists(),
+                "requires base schedule and scratch folder")
+    def test_horizon_interrupted_before_server_and_adaptive_gate(self):
+        from storage.horizon import Work
+        from storage.journal import unpack
+        root = Path(os.environ["MT_TEST_DIR"])/uuid4().hex
+        radio = Radio()
+        radio.runtime,radio.profile = {},Counter()
+        def options(suffix,*extra):
+            return arguments(["--warehouse","scenarios/warehouse/a03_people.json","--schedule","a3_base",
+                              "--start-s","328","--seconds","1","--journal",str(root.with_suffix(suffix+".sqlite")),
+                              "--rt-deterministic",*extra])
+        def receiver(*args):
+            return nullcontext(SimpleNamespace(runtime={},packets=radio.packets))
+        with patch("controller.experiment.ranging",side_effect=receiver), \
+             patch("controller.batch.open_tracer",side_effect=lambda *a:nullcontext(radio)):
+            baseline = launch(options(".ref","--serial"))
+            radio.times.clear()
+            stage = options(".stage","--require-horizon")
+            real = Work.complete
+            def cut(work,k,key,output):
+                real(work,k,key,output)
+                if any(r["result"]["tx_count"] for r in output):
+                    raise ConnectionError("cut after radio")
+            with patch.object(Work,"complete",cut),self.assertRaisesRegex(ConnectionError,"cut after radio"):
+                launch(stage)
+            stage_path = stage.journal
+            interrupted = audit_journal(stage_path)
+            self.assertEqual(interrupted["steps"],0)
+            self.assertGreater(interrupted["staged"],0)
+            with closing(read_db(stage_path)) as db:
+                first = db.execute("SELECT payload FROM horizon_results").fetchall()
+                complete = {leg["scene_ns"] for (blob,) in first for r in unpack(blob)
+                            for leg in r["result"]["legs"]}
+                partial = db.execute("SELECT count(*) FROM horizon_jobs").fetchone()[0]
+            self.assertTrue(complete)
+            radio.times.clear()
+            resumed = launch(options(".stage","--require-horizon","--resume"))
+            self.assertTrue(complete.isdisjoint(t for t,_,_ in radio.times))
+            self.assertEqual(resumed["decisions_sha256"],baseline["decisions_sha256"])
+            self.assertEqual(resumed["runs"],baseline["runs"])
+            perf = resumed["performance"]["temporal"]
+            self.assertEqual(perf["restored_windows"],interrupted["staged"])
+            self.assertEqual(perf.get("restored_trace",0)+perf.get("restored_receive",0),partial)
+            with closing(read_db(stage_path)) as db:
+                for table in ("horizon_results","horizon_jobs"):
+                    self.assertEqual(db.execute("SELECT count(*) FROM "+table).fetchone()[0],0)
+            self.assertEqual(audit_journal(stage_path)["steps"],10)
+            with self.assertRaisesRegex(ValueError,"Full horizon"):
+                launch(options(".reject","--require-horizon","--sensing","adaptive"))
+            with self.assertRaisesRegex(ValueError,"Full horizon"):
+                launch(options(".mixed","--require-horizon","--tag-firmware","beacon"))
+            adaptive = launch(options(".adaptive","--sensing","adaptive","--time-parallel"))
+            self.assertEqual(adaptive["performance"]["scheduling"],"window")

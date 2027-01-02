@@ -1,0 +1,86 @@
+{
+  "id": "dwm3001cdk",
+  "domain": "uwb",
+  "api": 1,
+  "mcu": "nRF52833",
+  "transceiver": "DW3110",
+  "channels": [
+    5,
+    9
+  ],
+  "ports": {
+    "uart": {
+      "bus": "uart"
+    },
+    "J9": {
+      "bus": "usb",
+      "bridge": true
+    },
+    "J20": {
+      "bus": "usb"
+    }
+  },
+  "wired": {
+    "usb_bps": 12000000,
+    "packet_bytes": 64,
+    "frame_ns": 1000000,
+    "bridge_ns": 100000,
+    "buffer_bytes": 4096,
+    "data_bits": 8,
+    "stop_bits": 1,
+    "parity": "none",
+    "enumeration_ns": 0
+  },
+  "radio": {
+    "chips": {}
+  },
+  "provenance": "Board interfaces per Qorvo. Timing, buffers and power are simulation assumptions.",
+  "radio_profile": {
+    "clock_ppm": [
+      12,
+      -8
+    ],
+    "antenna_ns": [
+      0,
+      0
+    ],
+    "jitter_ns": 0.15,
+    "snr_source": "mac",
+    "sync_min": 0.08,
+    "snr_db": 22,
+    "threshold": 0.18,
+    "equalizer": "hybrid",
+    "taps": 65
+  },
+  "device": {
+    "model": "DWM3001CDK",
+    "channel": 5,
+    "psdu_bytes": 32,
+    "preamble": 64,
+    "code": 9,
+    "sts": 0
+  },
+  "energy": {
+    "volts": 3,
+    "tx_ma": 40,
+    "rx_ma": 40,
+    "idle_ma": 18,
+    "frame_us": 134
+  },
+  "mac": {
+    "tx_dbm": -14.3,
+    "reference_loss_db": 48,
+    "path_exponent": 2,
+    "noise_dbm": -94,
+    "min_sinr_db": 6,
+    "sleep_ma": 0.00085,
+    "wake_ma": 6,
+    "process_ma": 18,
+    "wake_us": 40,
+    "process_us": 40,
+    "timeout_us": 420,
+    "interference": "waveform",
+    "rx_guard_us": 4,
+    "board_ma": 0
+  }
+}

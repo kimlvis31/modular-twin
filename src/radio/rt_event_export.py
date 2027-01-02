@@ -52,7 +52,7 @@ def export(src,output,start_ms,until_ms,tx,rx,resume):
     check(not resume,"Choose a new event waveform export file")
     header,summary = read_header(src)
     meta = header["manifest"]
-    check(summary and meta["clock"].get("radio_trigger") in ("mac_tx","fixed-tx-v1"),"Expected a complete event simulation")
+    check(summary and meta["clock"].get("radio_trigger") in ("mac_tx","fixed-tx-v1","firmware_tx"),"Expected a complete event simulation")
     check("m"+digest(meta)==header["manifest_id"],"Invalid event journal header")
     plan = meta["config"]["rt_events"].get("frequency_plan")
     split = plan and len(plan["frequencies_hz"])>1
@@ -89,7 +89,7 @@ def export(src,output,start_ms,until_ms,tx,rx,resume):
             for key,(label,attempt,leg) in enumerate(chain([first],events),1):
                 rays = ray_rows(leg["propagation"])
                 wave,signal,bank,fs = render(float(channel),float(leg["payload_seed"]),
-                    float(leg["address"]),engine.matlab.double(rays),nargout=4)
+                    float(leg["address"]),engine.matlab.double(rays),*([leg["payload"]] if "payload" in leg else []),nargout=4)
                 db.execute("INSERT INTO events VALUES(?,?,?,?,?,?,?,?,?,?)",(key,label,attempt,leg["name"],
                     leg["scene_ns"],leg["tx_ns"],leg["arrival_ns"],module(leg["tx"]),module(leg["rx"]),leg["status"]))
                 for kind,data in (("tx",wave),("cir",bank),("rx",signal)):

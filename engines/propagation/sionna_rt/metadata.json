@@ -1,0 +1,8 @@
+{
+  "id": "sionna_rt",
+  "domain": "propagation",
+  "api": 1,
+  "checkpoint": true,
+  "virtual_time": true,
+  "independent_sessions": true
+}

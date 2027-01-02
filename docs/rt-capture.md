@@ -1,6 +1,6 @@
 # Warehouse radio events and waveform capture
 
-The three base schedules use Sionna RT and MATLAB on MAC transmissions. A separate offline scan remains available for channel benchmarks.
+The three base schedules use Sionna RT and MATLAB on firmware transmissions. A separate offline scan remains available for channel benchmarks.
 
 ## Setup
 
@@ -35,13 +35,11 @@ The shortcut defaults to one second, A03 COL, start zero, channel 5 and adaptive
 run.bat --warehouse scenarios/warehouse/a03_people.json --schedule a3_base --start-s 328 --seconds 1 --sensing adaptive --journal outputs/another-event-run.sqlite
 ```
 
-The schedule clock is the start offset plus the integer simulation time in nanoseconds. Control decisions occur at the configured boundary rate. The default MAC admits at most eight attempts per 100 ms window with one exchange per slot. The default scheduler launches the solver on confirmed transmissions. The optional [time-parallel scheduler](batch.md#single-policy-time-parallelism) computes isolated candidates and commits confirmed transmissions only. A scheduled poll goes from the selected anchor to the tag. A valid reception permits the reverse response and a valid response permits the final transmission. Retries get a fresh timestamp. The legacy candidate precomputation is disabled. A failed poll has no response. An idle interval launches no RF query.
-
-At each TX, the worker interpolates the verified schedule and moving objects at the exact scene time. It batches only same-time transmitters and includes overlapping active receive paths. Sleeping radios have no sampled waveform. The current base MAC is serialized. It does not emulate arbitrary firmware or passive listening on every antenna. A single MATLAB receiver session suffices for this profile. Time-parallel runs can overlap two independent receiver sessions. The DWM receiver uses packet-specific data, channel gains and additive noise. Arrival uses the first physical path rounded up to the next nanosecond. A noisy clock estimate cannot make the next send precede reception. A decoded measurement enters the controller inbox only after completion and configured transport delay, and is read at a subsequent eligible boundary.
+The schedule clock is the start offset plus the integer simulation time in nanoseconds. Control decisions occur at the configured boundary rate. The [firmware deployment](firmware.md) controls wake times, packet bytes, replies and error handling. Each actual TX triggers a trace at the corresponding scene time. First-path arrival rounds up to the next nanosecond. MATLAB processes received waveforms for active listeners. Each anchor report crosses a simulated serial link. The [time-parallel scheduler](batch.md#single-policy-time-parallelism) can overlap independent reservations.
 
 The normal SQLite step stores each attempt's ordered legs, including tx_ns (relative), scene_ns (absolute schedule time), arrival_ns, successful rx_end_ns, module IDs, delivery status, seeds and propagation paths. Reports retain completed_ns and available_ns. Physical arrival may be null for no signal. The original journal and its resume rules remain authoritative. Previous offline captures are still readable.
 
-Use --rt-rebuild on a completed event journal to export selected desired TX, CIR and RX arrays without retracing. Bounds are absolute schedule milliseconds, lower inclusive and upper exclusive. Optional --tx and --rx filters use IDs such as F1.A1 and P1.T1. Use short intervals. Each event has a separate waveform snapshot, with the actual payload seed and address. The export excludes interference and receiver noise. The events table retains condition, attempt, phase, times, modules and status. The waveform table stores zlib-compressed little-endian complex64 arrays and sample rate. This export does not resume.
+Use --rt-rebuild on a completed event journal to export selected desired TX, CIR and RX arrays without retracing. Bounds are absolute schedule milliseconds, lower inclusive and upper exclusive. Optional --tx and --rx filters use IDs such as F1.A1 and P1.T1. Use short intervals. Each event has a separate waveform snapshot, with the recorded payload or legacy seed and address. The export excludes interference and receiver noise. The events table retains condition, attempt, phase, times, modules and status. The waveform table stores zlib-compressed little-endian complex64 arrays and sample rate. This export does not resume.
 
 ## Fixed-interval benchmark only
 

@@ -1,0 +1,8 @@
+{
+  "id": "generic_server",
+  "domain": "server",
+  "api": 1,
+  "ports": {
+    "ethernet": 1
+  }
+}

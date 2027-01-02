@@ -39,21 +39,24 @@ def arguments(argv=None):
     action.add_argument("--compare", action="store_true", help="run fixed then adaptive")
     action.add_argument("--export-physical",action="store_true",help="Save a lossless base motion recording")
     action.add_argument("--batch",choices=("physical","sensors"),help="Simulate from a physical or sensor recording")
-    p.add_argument("--reception-model",choices=("ideal","realistic"),
-                   help="Batch physical reception (default ideal). Sensor journals inherit it.")
+    p.add_argument("--system",help="System configuration as JSON or @file")
+    p.add_argument("--firmware",help="Firmware deployment under modules/firmware/")
+    p.add_argument("--anchor-firmware",help="Override the anchor program")
+    p.add_argument("--tag-firmware",help="Override the tag program")
+    p.add_argument("--baud",type=int,help="Host UART baud rate")
     p.add_argument("--condition",help="Source seed/policy for a multi-condition sensor recording")
     p.add_argument("--input", type=Path, help="Read-only physical SQLite or complete event journal")
     p.add_argument("--reuse-channels", type=Path, help="Reuse matching absolute-time paths from a completed run")
     p.add_argument("--async-storage",action="store_true",help="Overlap one SQLite transaction with the next Batch window")
-    p.add_argument("--predict-grants",action="store_true",
-                   help="Opt in to the previous bounded success forecast for realistic reception")
     p.add_argument("--worker-target",help="Start one registered Isaac worker via its SSH alias")
     p.add_argument("--interactive",action="store_true",
                    help="Drive a base schedule in lockstep using the physics worker")
     p.add_argument("--actuation",choices=("risk","observe"),
                    help="Brake on high risk or monitor the same route without intervention")
-    p.add_argument("--pipeline",action="store_true",help="Run MATLAB on complete Fixed Ideal windows during RT")
-    p.add_argument("--time-parallel",action="store_true",help="Overlap PHY work across slots and adjacent windows of one base policy")
+    p.add_argument("--pipeline",action="store_true",help="Overlap independent confirmed radio work")
+    p.add_argument("--time-parallel",action="store_true",help="Schedule independent reservations across the fixed horizon or within adaptive windows")
+    p.add_argument("--window-parallel",action="store_true",help="Keep the window-local scheduler for comparison")
+    p.add_argument("--require-horizon",action="store_true",help="Reject any fallback to window-local execution")
     p.add_argument("--serial", action="store_true", help="Sequential condition reference")
     from radio.device import FREQUENCY_MODELS, MAX_SUBBANDS
     p.add_argument("--frequency-model",choices=tuple(FREQUENCY_MODELS),
@@ -106,11 +109,12 @@ def arguments(argv=None):
     p.add_argument("--uwb-gpu-batch",action="store_true",
                    help="Group independent DWM3001CDK GPU receiver FFTs within one phase (experimental)")
     p.add_argument("--matlab-batch-size",type=int,choices=(1,2,4,8),
-                   help="Maximum grants per MATLAB call in parallel Fixed Ideal (4 for four engines, otherwise 2)")
+                   help="Maximum grants per MATLAB call in parallel radio groups")
     p.add_argument("--matlab-engines",type=int,choices=range(1,9),
                    help="Local MATLAB sessions for independent warehouse packets (default 1)")
     p.add_argument("--radio", choices=["matlab"], default="matlab", help=argparse.SUPPRESS)
-    p.add_argument("--channel", choices=["ideal", "los", "nlos", "auto"])
+    p.add_argument("--channel", choices=["los", "nlos", "auto", "ideal"],
+                   help="The legacy ideal timing fixture is unavailable for site runs")
     p.add_argument("--receiver", choices=["peak", "early", "adaptive"], default="peak")
     p.add_argument("--policy", choices=["adaptive", "fixed"])
     p.add_argument("--delay-ms", type=int, default=5)
@@ -125,12 +129,28 @@ def arguments(argv=None):
         p.error("--frequency-model requires a physical base schedule")
     if args.subbands is not None and (args.frequency_model!="subband" or not 1<=args.subbands<=MAX_SUBBANDS):
         p.error(f"--subbands requires --frequency-model subband and 1..{MAX_SUBBANDS} intervals")
-    if args.reception_model and not (args.batch=="physical" or
-            (args.warehouse and args.schedule in ("a2_base","a3_base","a5_base"))):
-        p.error("Select a physical Batch input for --reception-model")
-    if args.batch=="physical" and not args.reception_model:
-        args.reception_model = "ideal"
-    if args.reception_model=="ideal" and not args.sensing:
+    base = args.batch=="physical" or args.rt_capture or (args.warehouse and args.schedule in ("a2_base","a3_base","a5_base"))
+    if any(x is not None for x in (args.firmware,args.tag_firmware,args.anchor_firmware,args.baud)) and not base:
+        p.error("Firmware requires a physical base site")
+    if args.system:
+        if not base:
+            p.error("--system requires a physical base schedule")
+        if args.system.startswith("@"):
+            args.system = Path(args.system[1:]).read_text(encoding="utf-8-sig")
+        try:
+            config = json.loads(args.system)
+            period = config.get("options",{}).get("period_windows")
+        except (ValueError,AttributeError):
+            p.error("Expected a system JSON object with an optional options object")
+        if period is not None:
+            if type(period) is not int or period<0:
+                p.error("Expected a nonnegative integer grant period")
+            args.sensing = "fixed" if period else "adaptive"
+    if args.baud is not None and args.baud<=0:
+        p.error("Invalid UART speed")
+    if base and args.channel not in ("auto",None):
+        p.error("Physical sites require --channel auto")
+    if base and args.sensing is None:
         args.sensing = "fixed"
     if args.worker_target and (not args.interactive or args.remote or args.physics!="isaac"):
         p.error("--worker-target requires Interactive with --physics isaac and no --remote")
@@ -145,13 +165,19 @@ def arguments(argv=None):
             p.error("Interactive requires a single base schedule and a journal. "
                     "Use one policy and one worker without precomputation.")
         args.sensing = args.sensing or "fixed"
-        args.reception_model = args.reception_model or "realistic"
         args.actuation = args.actuation or "risk"
-    full = args.reception_model=="ideal" and args.sensing=="fixed" and not args.interactive
+    if args.interactive and (args.window_parallel or args.require_horizon):
+        p.error("Interactive cannot select a Batch scheduler")
+    if args.window_parallel or args.require_horizon:
+        if args.window_parallel and args.require_horizon:
+            p.error("Select only one parallel scheduling scope")
+        args.time_parallel = True
+    if (base and not args.interactive and args.sensing=="fixed" and
+            (args.journal or args.rt_capture or args.batch=="physical") and not args.serial and
+            not args.uwb_gpu and not args.uwb_gpu_batch and not args.plan_only):
+        args.time_parallel = True
     if args.rt_workers is None:
-        args.rt_workers = 2 if full and not args.serial else 1
-    if args.rt_workers>2 and not full:
-        p.error("More than two RT workers require Fixed Ideal")
+        args.rt_workers = 2 if args.time_parallel else 1
     if args.async_storage and not (args.batch or args.rt_capture or (args.schedule and not args.interactive and args.journal)):
         p.error("--async-storage requires a Batch journal or --rt-capture")
     if args.condition and args.batch!="sensors":
@@ -181,13 +207,9 @@ def arguments(argv=None):
     if (args.input and not args.batch) or ((args.reuse_channels or args.serial or args.rt_workers>1)
             and not (args.batch=="physical" or args.rt_capture or args.schedule in ("a2_base","a3_base","a5_base"))):
         p.error("Select a base communication run for RT options and --batch for --input")
-    if args.predict_grants and (not args.time_parallel or args.reception_model!="realistic"):
-        p.error("--predict-grants requires --time-parallel and realistic reception")
-    if args.pipeline and not (full and args.time_parallel and not args.reuse_channels and not args.rt_capture):
-        p.error("--pipeline requires Fixed Ideal --time-parallel without channel reuse or capture")
-    if args.matlab_batch_size and not (full and args.time_parallel):
-        p.error("--matlab-batch-size requires Fixed Ideal with --time-parallel")
-    engine_limit = 8 if full else 2
+    if (args.pipeline or args.matlab_batch_size) and not args.time_parallel:
+        p.error("Pipeline and receiver grouping require --time-parallel")
+    engine_limit = 8
     if args.time_parallel and (not (args.batch=="physical" or args.rt_capture or
             args.schedule in ("a2_base","a3_base","a5_base")) or args.serial or args.sensing=="both"
             or args.uwb_gpu_batch or args.uwb_gpu or (args.matlab_engines or 1)>engine_limit):

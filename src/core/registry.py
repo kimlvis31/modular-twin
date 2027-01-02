@@ -21,7 +21,7 @@ class ModuleSpec:
         return self._import("adapter").Adapter(algorithm)
 
     def _import(self, stem):
-        name = f"_modular_twin_{self.directory.name}_{stem}"
+        name = f"_modular_twin_{self.directory.parent.name}_{self.directory.name}_{stem}"
         if name in sys.modules:
             return sys.modules[name]
         spec = spec_from_file_location(name, self.directory / f"{stem}.py")

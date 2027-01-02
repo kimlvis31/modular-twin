@@ -28,6 +28,12 @@ class Control:
         self.wait = dict.fromkeys(self.names,0)
 
     def next(self,ctx,results):
+        first = next(iter(results.values()))
+        if "commands" in first:
+            from common.protocol import validate_commands
+            self.current = first["commands"]
+            validate_commands(self.current,self.names,ctx["step_id"]+1,ctx["t1_ns"])
+            return [d["pair"] for d in first["decisions"] if d["risk"]=="high"]
         signals = []
         for item in next(iter(results.values()))["decisions"]:
             if item["risk"]!="high" or item["stale"]:

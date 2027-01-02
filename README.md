@@ -1,8 +1,8 @@
 # modular-twin
 
-[Interactive simulation](docs/interactive.md) · [Batch simulation from physical or sensor recordings](docs/batch.md) · [Event-driven base schedules and optional waveform export](docs/rt-capture.md)
+[Site execution and hardware](docs/system.md) · [Firmware and radio events](docs/firmware.md) · [Interactive simulation](docs/interactive.md) · [Batch simulation from physical or sensor recordings](docs/batch.md) · [Event-driven base schedules and optional waveform export](docs/rt-capture.md)
 
-Engine code lives in `src/` and plug-ins live in `modules/`. Run the setup script for your platform
+Core code lives in `src/`, application plug-ins in `modules/`, execution providers in `engines/` and hardware profiles in `hardware/`. Run the setup script for your platform
 from the repository root.
 
 ## Windows (PowerShell or Command Prompt)

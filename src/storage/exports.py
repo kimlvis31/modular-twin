@@ -28,7 +28,8 @@ def parquet(source,target):
                 for label,res in frame["results"].items():
                     by_pair = {}
                     for a in res["attempts"]:
-                        by_pair.setdefault(tuple(a["pair"]),[]).append(a)
+                        if a.get("pair"):
+                            by_pair.setdefault(tuple(a["pair"]),[]).append(a)
                     for d in res["decisions"]:
                         attempts = by_pair.get(tuple(d["pair"]),[])
                         batch.append(dict(step=k,scene_s=frame["t"],condition=label,pair="/".join(d["pair"]),
@@ -37,7 +38,8 @@ def parquet(source,target):
                             success=sum(a["status"]=="ok" for a in attempts),
                             collision=sum(a["status"]=="collision" for a in attempts),
                             retries=sum(a["retry"]>0 for a in attempts),
-                            airtime_ns=sum(a["airtime_ns"] for a in attempts)))
+                            airtime_ns=sum(a["airtime_ns"] if "airtime_ns" in a else
+                                sum({leg["tx_id"]:leg["air_ns"] for leg in a["legs"]}.values()) for a in attempts)))
                         total += 1
                         if len(batch)>=4096:
                             writer.write_table(pa.Table.from_pylist(batch,schema))

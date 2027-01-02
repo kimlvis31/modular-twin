@@ -1,0 +1,14 @@
+{
+  "name": "Periodic beacon + listen only",
+  "api": 2,
+  "roles": [
+    "anchor",
+    "tag"
+  ],
+  "scheduling": {
+    "fixed": true,
+    "adaptive": false,
+    "independent_sessions": true,
+    "conditional_transmissions": false
+  }
+}

@@ -23,6 +23,7 @@ class Sensors(QWidget):
         super().__init__()
         self.setAccessibleName('Sensors')
         frames = data['frames'] if data else []
+        self.frames = frames
         self.inputs = frames if hasattr(frames,'inputs') or not frames else list(
             inputs_for(frames, data['config']['rate_hz']))
         layout = QVBoxLayout(self)
@@ -44,11 +45,19 @@ class Sensors(QWidget):
         self.sources = {}
         for radio, info in self.modules.items():
             self.sources.setdefault(info['device'],{})[radio] = info['name']
+        if data and data.get("config",{}).get("system"):
+            for name,items in self.sources.items():
+                if name.startswith("forklift"):
+                    items.update({"@controller":"Controller","@wire":"UART / USB","@wifi":"Wi-Fi",
+                                  "@vehicle":"Vehicle control"})
+                items["@firmware"] = "Firmware events"
+            self.sources["Access Point"] = {"@access":"Wi-Fi packets"}
+            self.sources["Server"] = {"@server":"Server events"}
         self.device = QComboBox()
         self.device.setAccessibleName('Physical object')
         self.device.setToolTip('Select a forklift or worker')
         self.device.addItem('All objects',None)
-        for device in sorted(self.sources,key=lambda k:(k.rstrip("0123456789"),int(k[len(k.rstrip("0123456789")):] or 0))):
+        for device in sorted(self.sources,key=lambda k:(k in ("Server","Access Point"),k.rstrip("0123456789"),int(k[len(k.rstrip("0123456789")):] or 0))):
             self.device.addItem(device.replace('forklift','Forklift ').replace('worker','Worker '),device)
         self.module = QComboBox()
         self.module.setAccessibleName('Mounted module')
@@ -137,6 +146,9 @@ class Sensors(QWidget):
             return
         now, snapshot = (self.inputs.inputs(index) if hasattr(self.inputs,'inputs') else self.inputs[index])
         device, source = self.device.currentData(), self.module.currentData()
+        if source and source.startswith("@"):
+            self.present_events(index,key,device,source)
+            return
         rows = snapshot[key]
         if device is not None:
             ids = {source} if source is not None else self.sources[device].keys()
@@ -170,6 +182,8 @@ class Sensors(QWidget):
                 state = 'No data'
             fields = (self.pair_name(pair), state, r.get('range_m'), measured, r.get('completed_ns'),
                       r.get('available_ns'), read, age, r.get('obs_id'))
+            if "serial" in r:
+                fields = (self.pair_name(pair),"Serial",None,None,None,r["available_ns"],read,None,r["obs_id"])
             for j,value in enumerate(fields):
                 row = i*len(self.columns)+j
                 if not self.table.item(row,0):
@@ -179,6 +193,8 @@ class Sensors(QWidget):
                     cell = QTableWidgetItem()
                     self.table.setItem(row,1,cell)
                 text = '—' if value is None else str(value)
+                if "serial" in r and j==8:
+                    text += "  " + r["serial"] + "  " + str(r["decoded"])
                 cell.setText(text)
                 cell.setToolTip(text)
                 if j in (2,3,4,5,6,7):
@@ -188,6 +204,45 @@ class Sensors(QWidget):
                         self.table.item(row,column).setBackground(QColor('#d8ece9'))
                 if j == 1:
                     cell.setForeground(QColor({'New':'#007764','Stale':'#ac4812'}.get(state,'#48647a')))
+
+    def present_events(self,index,key,device,source):
+        result = self.frames[index]["results"][key]
+        events = result.get("system_events",[])
+        if source=="@wifi":
+            events = [e for e in events if e["kind"]=="wifi" and
+                      device in (e["packet"]["source"],e["packet"]["target"])]
+        elif source=="@access":
+            events = [e for e in events if e["kind"]=="wifi"]
+        elif source=="@server":
+            events = [e for e in events if e["device"]=="server"]
+        elif source=="@controller":
+            events = [e for e in events if e["device"]==device and e["kind"]=="dispatch"]
+        elif source=="@vehicle":
+            events = [e for e in events if e["kind"]=="actuation" and e["device"]==device]
+        elif source=="@wire":
+            events = [e for e in result["serial"] if e["host"]==device]
+        else:
+            events = [e for e in result["events"] if e["device"] in self.sources[device]]
+        rows = []
+        for event in sorted(events,key=lambda x:x["ns"]):
+            packet = event.get("packet",{})
+            if not isinstance(packet,dict):
+                packet = {"packet_seq":packet}
+            fields = dict(event,**{k:v for k,v in packet.items() if k not in event})
+            rows.extend((k,str(v)) for k,v in fields.items() if k!="packet" and v is not None)
+        self.clock.setText(f"{self.module.currentText()}   /   {len(events)} events in this interval")
+        self.table.clearContents()
+        self.table.setRowCount(len(rows))
+        self.table.setVisible(bool(rows))
+        self.empty.setVisible(not rows)
+        self.empty.setText("No events in this interval")
+        for i,(name,value) in enumerate(rows):
+            for col,text in enumerate((name,value)):
+                cell = QTableWidgetItem(text)
+                cell.setToolTip(text)
+                if name=="id":
+                    cell.setBackground(QColor("#d8ece9"))
+                self.table.setItem(i,col,cell)
 
     def showEvent(self, event):
         super().showEvent(event)

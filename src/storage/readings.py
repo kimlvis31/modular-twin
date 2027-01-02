@@ -11,6 +11,8 @@ class ServerInputs:
         snapshots = {}
         for key, result in results.items():
             rows = snapshots[key] = []
+            for obs in result.get("reports",[]):
+                self.pending[key,tuple(obs["pair"]),obs["obs_id"]] = obs
             for d in result['decisions']:
                 pair = tuple(d['pair'])
                 identity = key, pair
@@ -41,6 +43,11 @@ class ServerInputs:
                     rows.append(current)
                 if not fresh and age is None:
                     rows.append(dict(pair=pair))
+            for frame in result.get("consumed",[]):
+                data = frame["data"]
+                if "pair" in data:
+                    rows.append(dict(pair=data["pair"],read_ns=now,available_ns=frame["available_ns"],
+                                     serial=frame["payload"],decoded=data,obs_id=frame["serial_id"]))
             for attempt in result.get('attempts', []):
                 obs = attempt.get('report')
                 if obs:

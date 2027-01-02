@@ -1,0 +1,19 @@
+{
+  "id": "generic_ap",
+  "domain": "network",
+  "api": 1,
+  "defaults": {
+    "bps": 100000000,
+    "latency_ns": 3000000,
+    "jitter_ns": 0,
+    "loss": 0,
+    "mtu": 1500,
+    "capacity": 256,
+    "offline": [],
+    "position_m": [
+      0,
+      0,
+      3
+    ]
+  }
+}

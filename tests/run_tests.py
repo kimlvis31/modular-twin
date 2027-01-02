@@ -25,6 +25,7 @@ from test_rt import RadioJournal
 from test_tx_clock import EventClock
 from test_batch import Batch
 from test_temporal import TimeParallel
+from test_system import SiteSystem
 from test_interactive import Interactive
 from test_hardening import Hardening
 from test_distribution import Distribution

@@ -69,7 +69,12 @@ end
 
 function [rx,bits,group,cost] = receive(distance,channel,o,cfg,crc,n,fs,fc)
 waveStart = tic;
-[wave,bits] = mt_dwm_frame(o.payload_seed,o.address,cfg,crc,isfield(o,"inject_bad_crc") && o.inject_bad_crc);
+bad = isfield(o,"inject_bad_crc") && o.inject_bad_crc;
+if isfield(o,"payload")
+    [wave,bits] = mt_dwm_frame(o.payload_seed,o.address,cfg,crc,bad,o.payload);
+else
+    [wave,bits] = mt_dwm_frame(o.payload_seed,o.address,cfg,crc,bad);
+end
 cost = struct("tx_s",toc(waveStart));
 group = 0;
 if strcmp(o.mode,"sionna")
@@ -82,7 +87,11 @@ if strcmp(o.mode,"sionna")
     rx = [rx; zeros(n+4096-numel(rx),1)];
     for j=1:numel(o.interferers)
         z = o.interferers(j);
-        w = mt_dwm_frame(z.seed,z.address,cfg,crc,false);
+        if isfield(z,"payload")
+            w = mt_dwm_frame(z.seed,z.address,cfg,crc,false,z.payload);
+        else
+            w = mt_dwm_frame(z.seed,z.address,cfg,crc,false);
+        end
         other = mt_band_rx(w,z.rays,fs);
         shift = round(z.offset_ns*fs/1e9);
         ids = max(1,1-shift):min(numel(other),numel(rx)-shift);
@@ -159,7 +168,13 @@ for k=1:numel(modes)
             r.status = "crc";
             if ~bad
                 r.status = "foreign";
-                if all(payload(1:32)==double(bitget(uint32(o.address),32:-1:1).'))
+                if isfield(o,"payload")
+                    % Only decoded bits can cross the device boundary.
+                    bytes = bin2dec(char(reshape(payload(1:240),8,[]).'+'0'));
+                    r.decoded_hex = reshape(dec2hex(bytes,2).',1,[]);
+                    r.status = "ok";
+                    r.tof_ns = r.first_ns;
+                elseif all(payload(1:32)==double(bitget(uint32(o.address),32:-1:1).'))
                     r.status = "ok";
                     r.tof_ns = r.first_ns;
                 end

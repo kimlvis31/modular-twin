@@ -1,0 +1,12 @@
+{
+  "domain": "server",
+  "id": "baseline",
+  "api": 1,
+  "version": "1.0.0",
+  "engines": [
+    "python"
+  ],
+  "calendar": false,
+  "topics": "reports",
+  "checkpoint": true
+}

@@ -41,6 +41,7 @@ class Interactive(unittest.TestCase):
         store = Mock(writer=None)
         store.inputs.consume.return_value = {}
         store.inputs.latest = {}
+        store.inputs.pending = {}
         pending = Future()
         pending.set_exception(ConnectionError("No acknowledgement"))
         row = dict(step_id=0,t0_ns=0,scene_s=0,results={})
@@ -109,7 +110,7 @@ class Interactive(unittest.TestCase):
         flags = ["--interactive","--warehouse","scenarios/warehouse/a03_people.json",
                  "--schedule","a3_base","--journal","live.sqlite"]
         args = arguments(flags)
-        self.assertEqual((args.sensing,args.reception_model,args.rt_workers),("fixed","realistic",1))
+        self.assertEqual((args.sensing,args.rt_workers),("fixed",1))
         with redirect_stderr(StringIO()):
             self.assertTrue(arguments(flags+["--resume"]).resume)
             self.assertEqual(arguments(flags+["--reconnect","1"]).reconnect,1)

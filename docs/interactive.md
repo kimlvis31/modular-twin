@@ -1,9 +1,11 @@
 # Interactive simulation
 
-Open **Simulate**, select Interactive and a local A02, A03 or A05 base schedule. Choose a single sensing policy, reception model, frequency model, actuation and Isaac Sim target. Use a short interval for the first run. A local CLI example follows.
+For A02, A03 and A05 base runs see [site execution and hardware](system.md) for controller and server programs, engine selection, port routing and scheduling constraints.
+
+Open **Simulate**, select Interactive and a local A02, A03 or A05 base schedule. Choose a single sensing policy, [firmware deployment](firmware.md), frequency model, actuation and Isaac Sim target. Use a short interval for the first run. A local CLI example follows.
 
 ```powershell
-.\run.bat --warehouse scenarios/warehouse/a03_people.json --schedule a3_base --interactive --physics isaac --sensing fixed --reception-model realistic --actuation risk --start-s 399 --seconds 2 --journal outputs/interactive.sqlite
+.\run.bat --warehouse scenarios/warehouse/a03_people.json --schedule a3_base --interactive --physics isaac --sensing fixed --firmware ds_twr --actuation risk --start-s 399 --seconds 2 --journal outputs/interactive.sqlite
 ```
 
 Use a new output path for each run. Add `--worker-target kbeeshome` for an installed worker with the same source signature, a trusted SSH alias and matching certificates. SSH starts one worker. The controller connects directly to its temporary TCP port using mutual TLS. MATLAB, Sionna RT and the journal stay on the controller. The local CLI also supports `--physics linear` for a kinematic reference without Isaac Sim.

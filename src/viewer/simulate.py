@@ -69,6 +69,9 @@ def resume_arguments(path):
           "Interactive manifest mismatch")
     args = ["--interactive","--resume","--physics","isaac","--journal",str(path.resolve()),
             "--warehouse",str(DEFAULT.with_name("a03_people.json"))]
+    check("firmware" in cfg,"Older runs can be replayed, not resumed with different firmware")
+    args.extend(["--firmware",cfg["firmware"]["host"],"--anchor-firmware",cfg["firmware"]["anchor"],
+                 "--tag-firmware",cfg["firmware"]["tag"],"--baud",str(cfg["serial_port"]["baud"])])
     rt = cfg["rt_events"]
     plan = rt["frequency_plan"]
     for option,value,choices in (
@@ -76,7 +79,6 @@ def resume_arguments(path):
             ("sensing",cfg["policies"][0],("fixed","adaptive")),
             ("actuation",cfg["interactive"]["policy"],("risk","observe")),
             ("receiver",m["receiver"],("early","adaptive","peak")),
-            ("reception-model",cfg["reception_model"],("ideal","realistic")),
             ("frequency-model",plan["model"],FREQUENCY_MODELS),
             ("dwm-channel",cfg["device"]["channel"],(5,9))):
         check(value in choices,"Invalid Interactive profile")
@@ -84,8 +86,12 @@ def resume_arguments(path):
     args.extend(["--start-s",str(int(cfg["start_s"])),"--seconds",str(int(cfg["seconds"]))])
     if plan["model"]=="subband":
         args.extend(["--subbands",str(len(plan["frequencies_hz"]))])
-    resolve(cfg["modules"],cfg.get("graph"))
-    for role,key in cfg["modules"].items():
+    if "system" in cfg:
+        options = {k:v for k,v in cfg["system"].items() if k not in ("devices","version")}
+        args.extend(["--system",json.dumps(options,separators=(",",":"))])
+    else:
+        resolve(cfg["modules"],cfg.get("graph"))
+    for role,key in ({} if "system" in cfg else cfg["modules"]).items():
         args.append(f"--assign={role}={key}")
     for key,default in DEFAULTS.items():
         if rt[key]!=default:
@@ -170,19 +176,34 @@ class Simulation(QWidget):
         for value, key in [('Fixed and adaptive','both'),('Fixed','fixed'),('Adaptive','adaptive')]:
             self.sensing.addItem(value,key)
         fields.addRow('Sensing',self.sensing)
-        self.reception = QComboBox()
-        self.reception.addItem("Ideal","ideal")
-        self.reception.addItem("Realistic","realistic")
-        self.reception.setToolTip("Both models check CRC. Ideal preserves the TX schedule on failure. Fixed Ideal traces the full interval first.")
-        fields.addRow("Reception",self.reception)
+        from hardware.firmware import discover, default_name
         self.condition = QComboBox()
         fields.addRow("Recorded traffic",self.condition)
+        self.programs = {}
+        for role,title in (("host","Firmware"),("anchor","Anchor"),("tag","Tag")):
+            box = self.programs[role] = QComboBox()
+            if role!="host":
+                box.addItem("Use deployment",None)
+            for key,spec in discover().items():
+                if role=="host" or role in spec.metadata["roles"]:
+                    box.addItem(spec.metadata["name"],key)
+            if role=="host":
+                box.setCurrentIndex(max(0,box.findData(default_name(discover()))))
+            fields.addRow(title,box)
+        self.baud = QSpinBox()
+        self.baud.setRange(1,10000000)
+        self.baud.setValue(1000000)
+        fields.addRow("Serial baud",self.baud)
         self.parallel = QComboBox()
-        self.parallel.addItem("Confirmed parallel","confirmed")
+        self.parallel.addItem("Automatic","auto")
         self.parallel.addItem("Sequential","serial")
-        self.parallel.addItem("Predict grants","forecast")
-        self.parallel.setToolTip("Prediction can discard unused work. Only available for Realistic.")
+        self.parallel.addItem("Parallel","parallel")
+        self.parallel.addItem("Window parallel","window")
+        self.parallel.setToolTip("Parallel requires a supported full schedule for Fixed. Window parallel limits execution to a single control interval.")
         fields.addRow("Execution",self.parallel)
+        self.scope = label("","muted")
+        self.scope.setWordWrap(True)
+        fields.addRow("Parallelism",self.scope)
         self.radio = QComboBox()
         self.frequency_model = QComboBox()
         for key, name in FREQUENCY_MODELS.items():
@@ -195,15 +216,15 @@ class Simulation(QWidget):
         self.rt_workers = QSpinBox()
         self.rt_workers.setRange(1,8)
         self.rt_workers.setValue(2)
-        self.rt_workers.setToolTip("Independent timestamp partitions on the local GPU. Each worker owns a scene.")
+        self.rt_workers.setToolTip("Independent CUDA scenes for confirmed radio transmissions.")
         fields.addRow("RT workers",self.rt_workers)
         self.pipeline = QCheckBox("Overlap RT and MATLAB")
-        self.pipeline.setToolTip("Read complete RT windows in order and overlap one SQLite write. Uses more memory.")
+        self.pipeline.setToolTip("Overlap one ordered SQLite write. Full schedules always overlap ready RT and MATLAB calls.")
         fields.addRow(self.pipeline)
         self.engines = QSpinBox()
         self.engines.setRange(1,8)
         self.engines.setValue(4)
-        self.engines.setToolTip('Fixed Ideal supports up to eight parallel CPU sessions. Use fewer to reduce memory use.')
+        self.engines.setToolTip('Batch supports up to eight parallel CPU sessions. Use fewer to reduce memory use.')
         fields.addRow('MATLAB engines',self.engines)
         self.gpu_fft = QCheckBox('GPU receiver FFT')
         self.gpu_fft.setToolTip('Experimental. Requires local MATLAB Parallel Computing Toolbox. Speed depends on hardware.')
@@ -237,6 +258,14 @@ class Simulation(QWidget):
         self.roles.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         self.roles.setVerticalSpacing(9)
         right.addLayout(self.roles)
+        from viewer.system_form import SystemForm
+        self.system = SystemForm()
+        right.addWidget(self.system)
+        self.system.period.valueChanged.connect(self.execution_options)
+        self.system.port.currentIndexChanged.connect(self.execution_options)
+        self.system.overrides.textChanged.connect(self.execution_options)
+        self.system.extra.textChanged.connect(self.execution_options)
+        self.system.apps["controller"].currentIndexChanged.connect(self.execution_options)
         right.addWidget(label("RADIO","section"))
         self.radio_fields = QFormLayout()
         self.radio_fields.setVerticalSpacing(8)
@@ -320,7 +349,8 @@ class Simulation(QWidget):
         self.sensing.currentIndexChanged.connect(self.execution_options)
         self.mode.currentIndexChanged.connect(self.change_mode)
         self.parallel.currentIndexChanged.connect(self.execution_options)
-        self.reception.currentIndexChanged.connect(self.execution_options)
+        for box in self.programs.values():
+            box.currentIndexChanged.connect(self.execution_options)
         self.frequency_model.currentIndexChanged.connect(self.execution_options)
         self.subbands.valueChanged.connect(self.band_width)
         self.band_width()
@@ -354,7 +384,8 @@ class Simulation(QWidget):
                             ("physical",path,dict(cfg,seconds=cfg["start_s"]+cfg["seconds"]),[]))
                         self.scenario.setCurrentIndex(self.scenario.count()-1)
                     kind = "sensors"
-                    conditions = [name for name,row in end["runs"].items() if row.get("delivered")]
+                    conditions = [name for name,row in end["runs"].items()
+                                  if row.get("delivered") or row.get("serial_frames")]
                     if not conditions and cfg.get("interactive"):
                         return
                     if not conditions:
@@ -371,8 +402,6 @@ class Simulation(QWidget):
         live = self.mode.currentData()=="interactive"
         if live and self.sensing.currentData()=="both":
             self.sensing.setCurrentIndex(self.sensing.findData("fixed"))
-        if live:
-            self.reception.setCurrentIndex(self.reception.findData("realistic"))
         self.execution_options()
 
     def execution_options(self):
@@ -383,6 +412,9 @@ class Simulation(QWidget):
         self.fields.setRowVisible(self.mode,selectable)
         live = selectable and self.mode.currentData()=="interactive"
         self.fields.setRowVisible(self.actuation,live)
+        self.fields.setRowVisible(self.sensing,not base and not self.config.get("system"))
+        self.system.setVisible(base)
+        self.system.motion(live)
         self.sensing.model().item(0).setEnabled(not live)
         if base:
             site = self.config["schedule_id"]
@@ -392,20 +424,32 @@ class Simulation(QWidget):
         self.effects_box.setVisible(base)
         self.radio_fields.setRowVisible(self.subbands,base and self.frequency_model.currentData()=="subband")
         single = self.sensing.currentData()!="both"
-        predict = self.reception.currentData()=="realistic"
-        if base:
-            self.engines.setMaximum(8 if not predict and self.sensing.currentData()=="fixed" else 2)
-        self.parallel.setItemText(0,"Parallel RT then MATLAB" if not predict and self.sensing.currentData()=="fixed" else "Confirmed parallel")
-        self.fields.setRowVisible(self.rt_workers,base and not live and not predict and
-                                  self.sensing.currentData()=="fixed" and self.parallel.currentData()!="serial")
-        self.fields.setRowVisible(self.pipeline,base and not live and not predict and
-                                  self.sensing.currentData()=="fixed" and self.parallel.currentData()!="serial")
-        self.parallel.model().item(2).setEnabled(predict)
-        if not predict and self.parallel.currentData()=="forecast":
-            self.parallel.setCurrentIndex(0)
+        for box in [*self.programs.values(),self.baud]:
+            self.fields.setRowVisible(box,base)
+        self.engines.setMaximum(8)
+        for box in (self.rt_workers,self.pipeline):
+            self.fields.setRowVisible(box,base and single and not live and self.parallel.currentData()!="serial")
         self.fields.setRowVisible(self.parallel,base and single and not live)
+        self.fields.setRowVisible(self.scope,base and single and not live)
+        if base and single and not live:
+            from controller.horizon import capability
+            host = self.programs["host"].currentData()
+            selection = {role:box.currentData() or host for role,box in self.programs.items()}
+            fixed = self.system.period.value()>0
+            available = capability(selection) if fixed and self.system.independent() else None
+            mode = self.parallel.currentData()
+            scope = {"full":"Full horizon", "sessions":"Full horizon · independent sessions",
+                     None:"Within each control window"}[available]
+            if mode=="serial":
+                scope = "Sequential reference"
+            elif mode=="window":
+                scope = "Within each control window"
+            elif fixed and mode=="parallel" and not available:
+                scope = "Within each control window"
+            self.scope.setText(scope)
+            self.pipeline.setText("Overlap SQLite writes" if available and mode!="window" else "Overlap RT and MATLAB")
         self.fields.setRowVisible(self.engines,(base and not live and single and self.parallel.currentData()!="serial")
-                                  or self.config["jobs"]=="a03_people")
+                                  or (not base and self.config["jobs"]=="a03_people" and self.input_kind!="sensors"))
         self.fields.setRowVisible(self.gpu_fft,not live and self.input_kind!="sensors" and
                                   self.radio.currentData() in ("5","9") and
                                   (not base or not single or self.parallel.currentData()=="serial"))
@@ -431,15 +475,15 @@ class Simulation(QWidget):
                 config = settings(entry)
             sensors = self.input_kind=="sensors"
             self.fields.setRowVisible(self.condition,sensors)
-            self.reception.setEnabled(not sensors)
             self.radio.setEnabled(not sensors)
             self.start_s.setEnabled(not sensors)
             self.seconds.setEnabled(not sensors)
             from environments.warehouse.people import select_schedule, SITES
             if self.scenario.currentText() in SITES:
                 select_schedule(config,self.scenario.currentText())
-            registry = discover()
-            for role, ids in options(config['modules']).items():
+            legacy = not config.get("schedule_id") or (sensors and not config.get("system"))
+            registry = discover() if legacy else {}
+            for role, ids in (options(config["modules"]) if legacy else {}).items():
                 choice = QComboBox()
                 for key in ids:
                     item = registry[key].metadata
@@ -447,6 +491,7 @@ class Simulation(QWidget):
                 choice.setCurrentIndex(choice.findData(config['modules'][role]))
                 self.roles.addRow(role.replace('_',' ').capitalize(),choice)
                 self.choices[role] = choice
+                choice.currentIndexChanged.connect(self.execution_options)
             people = config['jobs'] == 'a03_people'
             if people or config.get('device') or config.get('schedule_id'):
                 for channel in (5,9):
@@ -468,8 +513,6 @@ class Simulation(QWidget):
                 self.interval()
             self.seconds.setValue(config['seconds'])
             base = bool(config.get("schedule_id"))
-            self.fields.setRowVisible(self.reception,base)
-            self.reception.setCurrentIndex(1 if sensors and config.get("reception_model","realistic")=="realistic" else 0)
             self.engines.setMaximum(2 if base else 8)
             self.engines.setValue(2 if base else 4)
             self.parallel.setCurrentIndex(0)
@@ -522,6 +565,11 @@ class Simulation(QWidget):
         *lines, self.fragment = (self.fragment + chunk).split(b'\n')
         for line in lines:
             parts = line.split()
+            if len(parts)==3 and parts[0]==b"RADIO" and parts[1].isdigit() and parts[2].isdigit():
+                k,n = map(int,parts[1:])
+                self.bar.setRange(0,n)
+                self.bar.setValue(k)
+                self.status.setText(f"Radio   /   {k:,} of {n:,} windows complete")
             if len(parts)==3 and parts[0]==b"TRACE" and parts[1].isdigit() and parts[2].isdigit():
                 k,n = map(int,parts[1:])
                 if getattr(self,"overlapping",False):
@@ -557,7 +605,10 @@ class Simulation(QWidget):
             return
         selected = {role:box.currentData() for role,box in self.choices.items()}
         try:
-            resolve(selected,self.config.get('graph'))
+            if selected:
+                resolve(selected,self.config.get('graph'))
+            elif self.input_kind!="sensors":
+                self.system.config(self.config["threshold_m"])
             self.root.mkdir(exist_ok=True,parents=True)
         except (ValueError,KeyError,TypeError,OSError) as exc:
             self.status.setText(str(exc))
@@ -620,7 +671,11 @@ class Simulation(QWidget):
         if self.config.get('schedule_id'):
             if not self.input_kind:
                 args.extend(['--schedule',self.config['schedule_id']])
-            args.extend(["--reception-model",self.reception.currentData(),
+            args.extend(["--system",self.system.config(self.config["threshold_m"])])
+            for role,box in self.programs.items():
+                if box.currentData():
+                    args.extend(["--firmware" if role=="host" else "--"+role+"-firmware",box.currentData()])
+            args.extend(["--baud",str(self.baud.value()),
                          "--frequency-model",self.frequency_model.currentData()])
             for key,box in self.rt_effects.items():
                 if key in DIFFRACTION_OPTIONS and not self.rt_effects["diffraction"].isChecked():
@@ -638,13 +693,16 @@ class Simulation(QWidget):
                 if self.parallel.currentData()=="serial":
                     args.append("--serial")
                 else:
-                    args.extend(["--time-parallel","--matlab-engines",str(self.engines.value())])
-                    if self.reception.currentData()=="ideal" and self.sensing.currentData()=="fixed":
-                        args.extend(["--rt-workers",str(self.rt_workers.value())])
-                        if self.pipeline.isChecked():
-                            args.extend(["--pipeline","--async-storage"])
-                    if self.parallel.currentData()=="forecast":
-                        args.append("--predict-grants")
+                    selected = self.parallel.currentData()
+                    flag_name = "--time-parallel"
+                    if selected=="window":
+                        flag_name = "--window-parallel"
+                    elif selected=="parallel" and self.system.period.value()>0 and self.system.independent():
+                        flag_name = "--require-horizon"
+                    args.extend([flag_name,"--matlab-engines",str(self.engines.value())])
+                    args.extend(["--rt-workers",str(self.rt_workers.value())])
+                    if self.pipeline.isChecked():
+                        args.extend(["--pipeline","--async-storage"])
         elif self.config['jobs']=='a03_people':
             args.extend(['--matlab-engines',str(self.engines.value())])
         if self.radio.currentData() in ('5','9'):

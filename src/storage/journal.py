@@ -9,6 +9,7 @@ import zlib
 
 from common.protocol import boundary, check, encode, digest
 from storage.readings import ServerInputs
+from storage import events
 
 
 class TraceHash:
@@ -52,12 +53,16 @@ def snapshot(net):
                   f"Checkpoints require save_state/load_state for {key}")
             states[key] = adapter.save_state()
         pairs.append([pair.names,pair.observation,pair.inbox,states])
-    return dict(pairs=pairs,book=net.book,stats=dict(net.stats),energy=dict(net.tags),
+    return dict(frames=getattr(net,"frames",[]),deployment=net.save_devices() if hasattr(net,"save_devices") else None,pairs=pairs,book=net.book,stats=dict(net.stats),energy=dict(net.tags),
                 grid=net.grid,last=net.last,wait=net.wait,elapsed=net.elapsed)
 
 
 def restore(net, data):
+    net.frames = data.get("frames",[])
     net.book = [(tuple(names),*values) for names,*values in data["book"]]
+    if data.get("deployment") is not None:
+        net.restore_devices(data["deployment"])
+    net.stats.clear()
     net.stats.update(data["stats"])
     net.grid,net.last,net.elapsed = data["grid"],data["last"],data["elapsed"]
     net.wait = data["wait"]
@@ -100,6 +105,11 @@ class Journal:
                     db.execute("INSERT INTO run(header) VALUES(?)",(pack(header),))
                     if header["manifest"]["config"].get("interactive"):
                         db.execute("CREATE TABLE live_motion(k INTEGER PRIMARY KEY,samples BLOB,checksum TEXT)")
+                    if header["manifest"]["config"].get("firmware"):
+                        events.create(db)
+                    if header["manifest"].get("execution",{}).get("horizon"):
+                        from storage.horizon import create
+                        create(db)
                     db.execute("CREATE TABLE steps(k INTEGER PRIMARY KEY,t REAL,payload BLOB,checksum TEXT)")
                     db.execute("CREATE TABLE links(k INTEGER,condition TEXT,pair TEXT,reading REAL,age_ns INTEGER,risk TEXT)")
                     db.execute("CREATE TABLE requests(condition TEXT,pair TEXT,id TEXT,"
@@ -153,9 +163,14 @@ class Journal:
         # Pending packets are already in the restored inboxes. A held reading
         # retains the boundary at which the controller first consumed it.
         for label,net in networks.items():
+            for obs in getattr(net,"server_inbox",[]):
+                self.inputs.pending[label,tuple(obs["pair"]),obs["obs_id"]] = obs
             for pair,link in net.pairs.items():
                 for obs in link.inbox:
                     self.inputs.pending[label,pair,obs["obs_id"]] = obs
+        if "pending_inputs" in self.state:
+            self.inputs.pending = {(label,tuple(report["pair"]),report["obs_id"]):report
+                                   for label,report in self.state["pending_inputs"]}
         for label,report in self.state.get("readings",[]):
             self.inputs.latest[label,tuple(report["pair"])] = report
         for k in range(max(0,self.start-32),self.start):
@@ -186,7 +201,8 @@ class Journal:
     def commit(self,row,networks,path_hash,trace_hash,*,live_state=None,ack=None):
         k = row["step_id"]
         row = dict(row,server_inputs=self.inputs.consume(row["results"],row["t0_ns"]))
-        cp = dict(next=k+1,readings=[[label,r] for (label,_),r in self.inputs.latest.items()],
+        cp = dict(next=k+1,pending_inputs=[[label,r] for (label,_,_),r in self.inputs.pending.items()],
+                  readings=[[label,r] for (label,_),r in self.inputs.latest.items()],
                   path=path_hash.hexdigest(),decisions=trace_hash.hexdigest(),
                   networks={label:snapshot(n) for label,n in networks.items()})
         encoded = encode(row)
@@ -224,6 +240,11 @@ class Journal:
         with conn as db, db:
             if self.writer:
                 db.execute("PRAGMA synchronous=FULL")
+            if self.header["manifest"]["config"].get("firmware"):
+                db.executemany("INSERT INTO radio_events VALUES(?,?,?,?,?,?,?,?,?)",events.rows(json.loads(row)))
+            if self.header["manifest"].get("execution",{}).get("horizon"):
+                from storage.horizon import release
+                release(db,k)
             db.execute("INSERT INTO steps VALUES(?,?,?,?)",(k,t,zlib.compress(row,1),hashlib.sha256(row).hexdigest()))
             if live:
                 db.execute("INSERT INTO live_motion VALUES(?,?,?)",(k,*live))
@@ -279,6 +300,14 @@ def audit_journal(path):
         check(db.execute("SELECT 1 FROM sqlite_master WHERE name='run'").fetchone(),
               "No receiver checkpoint yet. Use --resume to continue.")
         blob, = db.execute("SELECT checkpoint FROM run").fetchone()
+        if blob is None:
+            head,end = read_header(db)
+            if head["manifest"].get("execution",{}).get("horizon"):
+                from storage.horizon import verify
+                check(not end and not db.execute("SELECT 1 FROM steps").fetchone()
+                      and head["manifest_id"]=="m"+digest(head["manifest"]),"Invalid staged run")
+                verify(db,head["manifest"]["clock"]["windows"],0)
+                return dict(steps=0,staged=db.execute("SELECT count(*) FROM horizon_results").fetchone()[0])
         check(blob is not None,"No checkpoint")
         cp,checksum = unpack(blob)
         check(digest(cp)==checksum,"Damaged checkpoint")
@@ -303,6 +332,8 @@ def audit_journal(path):
         previous = None
         for k,blob,checksum in db.execute("SELECT k,payload,checksum FROM steps ORDER BY k"):
             row = unpack(blob)
+            if cfg.get("firmware"):
+                events.verify(db,row)
             check(k==count==row["step_id"] and digest(row)==checksum,"Damaged step")
             if cfg.get("interactive"):
                 from common.protocol import validate_commands
@@ -333,7 +364,7 @@ def audit_journal(path):
                             if model=="ideal":
                                 check(not attempt["retry"],"Unexpected Ideal retry")
                                 if head["manifest"]["config"].get("ideal_schedule"):
-                                    from network.packets import ideal_times
+                                    from storage.legacy import ideal_times
                                     times = ideal_times(cfg,attempt["at_ns"])
                                     pair = attempt["pair"]
                                     check(leg["name"]==("poll","response","final")[phase]
@@ -359,6 +390,12 @@ def audit_journal(path):
             check(None not in actual and sorted(actual)==sorted(expected),"Journal link mismatch")
             links += len(expected)
             count += 1
+        if cfg.get("firmware"):
+            check(not db.execute("SELECT 1 FROM radio_events WHERE k<0 OR k>=?",(count,)).fetchone(),
+                  "Unexpected radio event window")
+        if head["manifest"].get("execution",{}).get("horizon"):
+            from storage.horizon import verify
+            verify(db,head["manifest"]["clock"]["windows"],count)
         check(next(series,None) is None,"Unexpected journal link")
         if summary is not None:
             check(not staged or traced==planned,"Propagation count mismatch")

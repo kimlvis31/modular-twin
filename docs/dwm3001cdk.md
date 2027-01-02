@@ -21,14 +21,11 @@ choice overrides MT_MATLAB_ENGINES. Multiple engines increase startup time
 and memory usage per concurrent experiment. Start small on shared machines.
 
 ~~~powershell
-.\run.bat --warehouse scenarios/warehouse/a03_people.json --schedule a3_base --seconds 10 --sensing adaptive --channel auto --dwm-channel 5 --matlab-engines 4 --journal a3-short.sqlite
+.\run.bat --warehouse scenarios/warehouse/a03_people.json --schedule a3_base --seconds 10 --sensing adaptive --channel auto --dwm-channel 5 --time-parallel --matlab-engines 4 --journal a3-short.sqlite
 ~~~
 
 The controller uses separate MATLAB processes. With multiple sessions it
-requests a single computational thread per engine. Independent packets of
-the same DS-TWR phase are distributed in round-robin order. The controller
-waits for results, restores their order and computes the next transmission
-time only after decoding. Each packet keeps its own payload and noise seeds.
+requests a single computational thread per engine. Independent firmware reservations can advance concurrently. The receiver checks the CRC before the endpoint receives any payload bytes. See [device firmware](firmware.md) for the reference programs and their serial interfaces.
 This path uses the [MATLAB Engine for Python](https://www.mathworks.com/help/matlab/matlab_external/start-the-matlab-engine-for-python.html)
 and [asynchronous calls](https://www.mathworks.com/help/matlab/matlab_external/call-matlab-functions-asynchronously-from-python.html).
 The default CPU path does not require Parallel Computing Toolbox.

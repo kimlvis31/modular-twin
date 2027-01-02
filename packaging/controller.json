@@ -19,8 +19,10 @@
     "docs/dwm3001cdk.md",
     "docs/interactive.md",
     "docs/batch.md",
+    "docs/firmware.md",
     "docs/rt-capture.md",
     "setup/setup.py",
+    "setup/requirements-rt.txt",
     "setup/setup_certs.py",
     "setup/setup_certs.bat",
     "setup/setup_certs.sh",
@@ -28,6 +30,15 @@
     "setup/setup.bat",
     "requirements.txt",
     "run.sh",
-    "run.bat"
+    "run.bat",
+    "src/hardware/*.py",
+    "src/simulation/*.py",
+    "modules/*/*/module.py",
+    "modules/*/*/adapter.py",
+    "modules/*/*/metadata.json",
+    "engines/*/*/engine.py",
+    "engines/*/*/metadata.json",
+    "hardware/*/*/metadata.json",
+    "docs/system.md"
   ]
 }

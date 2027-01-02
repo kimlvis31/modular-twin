@@ -63,4 +63,4 @@ def diagnostics(stats):
                 ber=stats["bit_errors"]/stats["bits"] if stats["bits"] else None,
                 per=1-stats["packet_ok"]/n if n else None,
                 by_leg={name:dict(attempts=stats[name],failures=stats[name+"_fail"])
-                        for name in ("poll","response","final")})
+                        for name in (("frame",) if stats["frame"] else ("poll","response","final"))})

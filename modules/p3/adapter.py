@@ -13,6 +13,12 @@ class Adapter:
         if self.cfg["policy"]=="fixed":
             return self.module.last_target,self.cfg["timing"]["periods"]["fixed"],15_000_000
 
+    def fixed_plan(self):
+        contract = self.fixed_schedule()
+        if contract:
+            _,period,lifetime = contract
+            return dict(period=period,lifetime_ns=lifetime,request_id="q{step}",priority=1)
+
     def save_state(self):
         return {"last_target":self.module.last_target}
 
