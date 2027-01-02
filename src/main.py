@@ -51,6 +51,10 @@ def arguments(argv=None):
     p.add_argument("--worker-target",help="Start one registered Isaac worker via its SSH alias")
     p.add_argument("--interactive",action="store_true",
                    help="Drive a base schedule in lockstep using the physics worker")
+    p.add_argument("--fidelity",choices=("baseline","detailed"),default="baseline")
+    p.add_argument("--iq-events",metavar="BEGIN_NS:END_NS",help="Capture evaluated waveforms in a run-relative TX interval")
+    p.add_argument("--brake-ticks",type=int,help="Kinematic ramp duration at 60 Hz")
+    p.add_argument("--cargo-material",choices=("wood","chipboard","plywood"),help="ITU payload sensitivity case")
     p.add_argument("--actuation",choices=("risk","observe"),
                    help="Brake on high risk or monitor the same route without intervention")
     p.add_argument("--concurrent-radio",action="store_true",
@@ -130,6 +134,13 @@ def arguments(argv=None):
     p.add_argument("--trace", type=Path, help="create a new evaluation-only JSONL file")
     args = p.parse_args(argv)
     rt_options = validate(p,args)
+    if args.fidelity=="detailed":
+        if not (args.batch=="physical" or (args.warehouse and args.schedule in ("a2_base","a3_base","a5_base"))):
+            p.error("Detailed diagnostics require a physical base schedule")
+        if args.brake_ticks is not None and (not args.interactive or not 1<=args.brake_ticks<=600):
+            p.error("--brake-ticks requires Interactive and 1..600 ticks")
+    elif any(v is not None for v in (args.iq_events,args.brake_ticks,args.cargo_material)):
+        p.error("Select --fidelity detailed for physical diagnostics")
     if args.frequency_model and not (args.batch=="physical" or args.rt_capture or
             (args.warehouse and args.schedule in ("a2_base","a3_base","a5_base"))):
         p.error("--frequency-model requires a physical base schedule")

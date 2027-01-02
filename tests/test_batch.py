@@ -149,6 +149,26 @@ class Batch(TestCase):
         app.processEvents()
         self.assertTrue(panel.programs["host"].isVisible())
         self.assertTrue(panel.frequency_model.isVisible())
+        self.assertTrue(panel.fidelity.isVisible())
+        panel.fidelity.setCurrentIndex(panel.fidelity.findData("detailed"))
+        physical = ["--warehouse",panel.scenario.currentData(),"--sensing","fixed"]
+        panel.physical_args(physical)
+        self.assertEqual(arguments(physical).fidelity,"detailed")
+        self.assertTrue(panel.iq_events.isVisible())
+        self.assertFalse(panel.brake_ticks.isVisible())
+        panel.mode.setCurrentIndex(panel.mode.findData("interactive"))
+        panel.iq_events.setText("1000000:1000001")
+        panel.brake_ticks.setValue(6)
+        panel.cargo_material.setCurrentText("plywood")
+        self.assertTrue(panel.brake_ticks.isVisible())
+        flags = ["--warehouse",panel.scenario.currentData(),"--journal","unused.sqlite"]
+        panel.physical_args(flags)
+        options = arguments(flags)
+        self.assertEqual((options.iq_events,options.brake_ticks,options.cargo_material),
+                         ("1000000:1000001",6,"plywood"))
+        panel.mode.setCurrentIndex(0)
+        panel.fidelity.setCurrentIndex(0)
+        self.assertFalse(panel.iq_events.isVisible())
         self.assertTrue(panel.effects_box.isVisible())
         from radio.rt_options import DEFAULTS, selected
         for key,box in panel.rt_effects.items():

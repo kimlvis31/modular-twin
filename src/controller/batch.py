@@ -190,6 +190,7 @@ class Paths:
             check(src.scene["schedule_hash"]==scene["schedule_hash"]
                   and src.scene["radio_scene"]["modules"]==scene["radio_scene"]["modules"]
                   and src.cfg["device"]["channel"]==cfg["device"]["channel"]
+                  and src.cfg.get("fidelity")==cfg.get("fidelity")
                   and normalized(src.cfg["rt_events"])==normalized(cfg["rt_events"])
                   and src.cfg["rate_hz"]==self.hz
                   and src.meta["runtime"]["rt"]==self.runtime

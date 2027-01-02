@@ -451,6 +451,10 @@ def experiment(cfg, args, output=None):
             path_hash.update(encode(rows))
             trace_hash.update(encode(decisions))
             row = dict(kind="step",**ctx,scene_s=t,cargo=cargo,poses=rows,results=decisions)
+            if cfg.get("fidelity") and not sensors:
+                # Evaluation stays outside firmware, controller and server inputs.
+                from radio.fidelity import evidence
+                row["physical_evidence"] = evidence(measure.tracer.workers[0],window,live)
             if live:
                 row["actuation"] = dict(applied=world.applied,issued=control.current,risks=signals)
             elif sensors and "actuation" in motion.observed:
@@ -686,12 +690,15 @@ def _launch(args,cfg):
         plan = frequency_plan(cfg["device"]["channel"],cfg["propagation"]["carrier_hz"],
                               getattr(args,"frequency_model",None) or "center",getattr(args,"subbands",None))
         cfg["rt_events"] = dict(pattern="cdk-proxy",frequency_plan=plan,**selected(args))
+        if getattr(args,"fidelity",None)=="detailed":
+            from radio.fidelity import settings as physical_settings
+            cfg["fidelity"] = physical_settings(cfg,args)
         cfg["propagation"] = dict(mode="sionna",planes=[],carrier_hz=cfg["propagation"]["carrier_hz"])
     if getattr(args,"interactive",False):
         check(len(cfg["policies"])==len(cfg["seeds"])==1 and cfg.get("rt_events") and args.journal
               and not (args.reuse_channels or args.time_parallel),
               "Interactive requires one live condition")
-        cfg["interactive"] = dict(policy=args.actuation,ramp_ticks=30,model="kinematic-route-v1",checkpoint=1)
+        cfg["interactive"] = dict(policy=args.actuation,ramp_ticks=getattr(args,"brake_ticks",None) or 30,model="kinematic-route-v1",checkpoint=1)
     if args.plan_only:
         scene = sensors.scene if sensors else make_scene(cfg,getattr(args,"motion_source",None))
         preview = dict(hash=digest(scene),events=scene["events"],planned_end_s=scene["duration_s"],

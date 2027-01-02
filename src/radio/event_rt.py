@@ -87,6 +87,10 @@ class Tracer:
                        rx=[module(x) for x in receivers])
         if getattr(self,"live",None) is not None:
             request["motion"] = self.live.snapshot(scene_ns)
+            if getattr(self,"detailed",False):
+                a,b = (self.live.start_s*10**9+t for t in (self.live.times[0],self.live.times[-1]))
+                delta = min(1_000_000,b-scene_ns) if scene_ns-a<1_000_000 else -1_000_000
+                request["velocity_sample"] = [delta,self.live.snapshot(scene_ns+delta)]
         before = perf_counter()
         response = self.rpc(request)
         self.profile["rpc_s"] += perf_counter()-before
@@ -114,9 +118,13 @@ class Tracer:
         self.profile.update(response.get("timing",{}))
         check(response["request"]==request,"Mismatched radio event or clock")
         poses = response["positions"]
-        return {(tx,rx):(poses[module(tx)],poses[module(rx)],spectral_channel(rows,response["frequencies_hz"]))
+        results = {(tx,rx):(poses[module(tx)],poses[module(rx)],spectral_channel(rows,response["frequencies_hz"]))
                 for (tx,rx),rows in zip(((a,b) for a in senders for b in receivers),
                                        response["paths"],strict=True)}
+        if "mounts" in response:
+            for (tx,rx),(_,_,rf) in results.items():
+                rf["mounts"] = [response["mounts"][module(key)] for key in (tx,rx)]
+        return results
 
 
 @contextmanager
@@ -129,7 +137,9 @@ def open_tracer(cfg,scene):
         try:
             tracer = Tracer(proc)
             tracer.io = ThreadPoolExecutor(1,thread_name_prefix="rt-pipe")
+            tracer.detailed = bool(cfg.get("fidelity"))
             tracer.runtime = tracer.rpc(dict(site=cfg["schedule_id"],schedule=scene["schedule_hash"],
+                                              fidelity=cfg.get("fidelity"),
                                               source_json=json.dumps(scene["schedule"],separators=(",",":")),
                                               channel=cfg["device"]["channel"],settings=cfg["rt_events"]))
             check(tracer.runtime["inputs"]["assets"]==scene["usd_assets"],"Controller and RT assets differ")
@@ -152,7 +162,13 @@ def serve():
     from radio.rt_backend import PathEngine,versions
     request = json.loads(sys.stdin.buffer.readline())
     check(request["site"] in SITES,"Invalid RT site")
-    world = Warehouse(PROJECT/"outputs"/request["site"],json.loads(request.pop("source_json")))
+    detail = request.get("fidelity")
+    world = Warehouse(PROJECT/"outputs"/request["site"],json.loads(request.pop("source_json")),bool(detail))
+    if detail:
+        from radio.clearance import Survey
+        survey = Survey(world,detail)
+        world.hashes["physical"] = survey.audit
+        request["settings"]["materials"] = survey.materials
     check(digest(world.source)==request["schedule"],"Controller and RT schedules differ")
     print(json.dumps(dict(**versions(),inputs=world.hashes)),flush=True)
     settings = request["settings"]
@@ -172,6 +188,10 @@ def serve():
                                 channel=request["channel"],**request["settings"])
         positions = {k:radios[k][0] for k in tx+rx}
         solver.update(moving,dict(zip(solver.tx+solver.rx,[radios[k] for k in tx+rx],strict=True)))
+        if detail:
+            velocities = survey.velocities(event,positions)
+            for slot,key in zip(solver.tx+solver.rx,tx+rx,strict=True):
+                solver.devices[slot].velocity = velocities[key]
         ready = perf_counter()
         # Advance the scene once, even for an even number of sub-bands.
         groups = [[] for _ in range(len(tx)*len(rx))]
@@ -188,11 +208,16 @@ def serve():
         response = dict(request=event,positions=positions,timing=timing,
                         work_ns=(work_start,perf_counter_ns()),solve_ns=intervals,
                         frequencies_hz=frequencies,paths=groups)
+        if detail:
+            response["mounts"] = {k:dict(yaw_rad=radios[k][1],velocity_m_s=velocities[k]) for k in positions}
         return response
 
     for line in sys.stdin.buffer:
         event = json.loads(line)
-        response = {"batch":[trace(e) for e in event["batch"]]} if "batch" in event else trace(event)
+        if "contact" in event:
+            response = survey.evaluate(event["contact"],event["frames"])
+        else:
+            response = {"batch":[trace(e) for e in event["batch"]]} if "batch" in event else trace(event)
         sys.stdout.buffer.write(encode(response)+b"\n")
         sys.stdout.buffer.flush()
 

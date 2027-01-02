@@ -85,7 +85,7 @@ def geometry(prim):
     return np.array(points),faces
 
 
-def parts(path, hidden=(), joints=None):
+def parts(path, hidden=(), joints=None, wheels=False):
     stage = Usd.Stage.Open(str(path))
     if UsdGeom.GetStageMetersPerUnit(stage)!=1 or UsdGeom.GetStageUpAxis(stage)!="Z":
         raise ValueError(f"Expected metre-scale Z-up asset {path.name}")
@@ -105,7 +105,9 @@ def parts(path, hidden=(), joints=None):
             if not np.allclose(cache.GetLocalToWorldTransform(prim).ExtractTranslation(),
                                tag_mount(),rtol=0,atol=1e-8):
                 raise ValueError("Worker tag and controller mount differ")
+        wheel = wheels and name.startswith(("Chassis/Steer","Chassis/Drive")) and prim.IsA(UsdGeom.Cylinder)
         if not (prim.GetAttribute("rf:occluder").Get() or
+                (wheel and any(p.name=="tyre" for p in prim.GetRelationship("material:binding").GetTargets())) or
                 (group=="Slab" and prim.IsA(UsdGeom.Cube))):
             continue
         targets = prim.GetRelationship("material:binding").GetTargets()
@@ -193,7 +195,7 @@ class WorkerMesh:
         batch.add("body",worker,self.pose(phase)@yaw+(p[0],p[1],0.),self.faces)
 
 
-def facility(source,usd):
+def facility(source,usd,split=False):
     batch = Instances()
     slabs = []
     roof = 0.
@@ -223,7 +225,9 @@ def facility(source,usd):
     for cell,asset,xyz in stock_poses(source):
         if asset not in stock:
             stock[asset] = model(asset)
-        place(batch,stock[asset],"load",cell,xyz)
+        for part in stock[asset]:
+            material = "payload" if split and not part[0].startswith("Base/") else "load"
+            place(batch,[part],material,cell,xyz)
     return batch.meshes()
 
 
@@ -287,14 +291,14 @@ class MovingGroup:
 
 
 class Warehouse:
-    def __init__(self, folder, source=None):
+    def __init__(self, folder, source=None, detailed=False):
         self.source = s = load_hour(folder) if source is None else source
         if s["site"] != SITES[folder.name] or not np.allclose(s['anchors_m'],ROOF):
             raise ValueError("Expected a four-anchor base schedule")
         asset = LIB / (s["site"]+'.usda')
         from common.protocol import digest
         self.hashes = dict(schedule=digest(s),assets=hashes(s["site"]),openusd=list(Usd.GetVersion()))
-        self.static = facility(s,asset)
+        self.static = facility(s,asset,detailed)
         self.truck = model("Forklift")
         self.worker = WorkerMesh()
         self.gaits = {name:Gait(track) for name,track in s["people"].items()}
@@ -303,7 +307,13 @@ class Warehouse:
         self.tag = tag_mount()
         self.fleet = MovingGroup(self.truck)
         self.humans = MovingGroup([("",self.worker.bind,self.worker.faces)],self.worker)
-        self.freight = MovingGroup(self.load)
+        self.cargo = {"load":MovingGroup(self.load)}
+        if detailed:
+            self.cargo = {}
+            for kind in ("load","payload"):
+                pieces = [p for p in self.load if p[0].startswith("Base/")==(kind=="load")]
+                if pieces:
+                    self.cargo[kind] = MovingGroup(pieces)
 
     def frame(self, ns, motion=None):
         t = ns / 1e9
@@ -326,5 +336,5 @@ class Warehouse:
                 loads["cargo_"+name] = (*pose,0.)
         meshes = {"steel":self.fleet.mesh(trucks),"body":self.humans.mesh(people)}
         if loads:
-            meshes["load"] = self.freight.mesh(loads)
+            meshes.update({k:g.mesh(loads) for k,g in self.cargo.items()})
         return meshes,radios

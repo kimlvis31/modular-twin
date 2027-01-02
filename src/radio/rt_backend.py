@@ -39,13 +39,13 @@ def array(pattern, channel):
 _registered = set()
 
 
-def make_object(key, material, data, diffuse):
+def make_object(key, material, data, diffuse, materials=MATERIALS):
     mesh = mi.Mesh(key, len(data.vertices), len(data.faces))
     params = mi.traverse(mesh)
     params["vertex_positions"] = data.vertices.ravel()
     params["faces"] = data.faces.ravel()
     params.update()
-    kind, thickness = MATERIALS[material]
+    kind, thickness = materials[material]
     args = dict(name="rf_"+key,thickness=thickness,scattering_coefficient=.2 if diffuse else 0.)
     if kind == "proxy":
         radio = rt.RadioMaterial(relative_permittivity=35.,conductivity=4.,**args)
@@ -59,7 +59,8 @@ class PathEngine:
     def __init__(self, static, tx, rx, channel=5, pattern="iso", depth=2, rays=10000,
                  transmission=False, diffraction=False, diffuse=False, seed=31, *,
                  los=True, specular=True, edge_diffraction=False, diffraction_lit_region=True,
-                 max_paths=None, deterministic=False):
+                 max_paths=None, deterministic=False, materials=None):
+        self.materials = materials or MATERIALS
         versions()
         self.static = static
         self.tx, self.rx = tuple(tx),tuple(rx)
@@ -88,7 +89,7 @@ class PathEngine:
         objects, self.owners, self.dynamic = [], {}, {}
         for prefix, meshes in (("fixed_",self.static),("moving_",moving)):
             for material, data in meshes.items():
-                obj = make_object(prefix+material,material,data,self.settings["diffuse_reflection"])
+                obj = make_object(prefix+material,material,data,self.settings["diffuse_reflection"],self.materials)
                 objects.append((obj,data))
                 if prefix == "moving_":
                     self.dynamic[material] = obj.mi_mesh.id()+".vertex_positions"

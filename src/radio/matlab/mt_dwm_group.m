@@ -21,11 +21,12 @@ signals = cell(count,1);
 payloads = cell(count,1);
 groups = zeros(count,1);
 costs = cell(count,1);
+captures = cell(count,1);
 for i=1:count
     o = options{i};
     if ~isfield(o,"address"), o.address = 1; end
     options{i} = o;
-    [signals{i},payloads{i},groups(i),costs{i}] = receive(jobs(i).distance,jobs(i).model,o,cfg,crc,n,fs,fc);
+    [signals{i},payloads{i},groups(i),costs{i},captures{i}] = receive(jobs(i).distance,jobs(i).model,o,cfg,crc,n,fs,fc);
 end
 
 % Ray responses have fixed length. Exclude absent signals without changing order.
@@ -61,13 +62,20 @@ for i=1:count
             r.mt_cost.crc_s = detail.crc_s;
         end
     end
+    if ~isempty(captures{i}), r.iq = captures{i}; end
     r.air_ns = air;
     r.samples = n;
     rows{i} = jsonencode(r);
 end
 end
 
-function [rx,bits,group,cost] = receive(distance,channel,o,cfg,crc,n,fs,fc)
+function data = packIQ(x)
+pairs = [real(x(:)).';imag(x(:)).'];
+data = matlab.net.base64encode(typecast(pairs(:),"uint8"));
+end
+
+function [rx,bits,group,cost,capture] = receive(distance,channel,o,cfg,crc,n,fs,fc)
+capture = [];
 waveStart = tic;
 bad = isfield(o,"inject_bad_crc") && o.inject_bad_crc;
 if isfield(o,"payload")
@@ -81,7 +89,7 @@ if strcmp(o.mode,"sionna")
     channelStart = tic;
     % The noise floor is relative to the transmitted reference, never to a
     % normalized received waveform. Do not reapply spreading or carrier phase.
-    rx = mt_band_rx(wave,o.rays,fs);
+    [rx,h] = mt_band_rx(wave,o.rays,fs);
     cost.filter_s = toc(channelStart);
     assert(numel(rx)<=n+4096,"RT impulse response exceeds receiver window");
     rx = [rx; zeros(n+4096-numel(rx),1)];
@@ -100,6 +108,11 @@ if strcmp(o.mode,"sionna")
     rng(o.noise_seed,"twister");
     sigma = sqrt(mean(abs(wave).^2)*10^(o.noise_relative_db/10)/2);
     rx = rx+sigma*(randn(size(rx))+1i*randn(size(rx)));
+    if isfield(o,"capture_iq") && o.capture_iq
+        [~,~,order] = computer;
+        capture = struct("sample_hz",fs,"byte_order",order,"tx",packIQ(wave), ...
+            "filter",packIQ(h),"rx",packIQ(rx),"noise_sigma",sigma);
+    end
     return
 elseif strcmp(o.mode,"ray")
     rx = mt_paths(wave,distance,o.direct,o.paths,fs,fc);

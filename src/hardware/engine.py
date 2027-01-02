@@ -54,6 +54,9 @@ def reception(cfg,seed,leg,others):
         channel_number=cfg["device"]["channel"],payload=leg["payload"],address=leg["address"],
         rays=ray_rows(rf),noise_relative_db=mac["noise_dbm"]-mac["tx_dbm"],
         interferers=interference,**{k:leg[k] for k in ("payload_seed","block_seed","noise_seed","jitter_seed")})
+    span = cfg.get("fidelity",{}).get("iq_ns")
+    if span:
+        opts["capture_iq"] = span[0]<=leg["tx_ns"]<span[1]
     return leg["distance_m"],leg["channel"],opts
 
 
@@ -217,6 +220,8 @@ class Interval:
                         delay = max(0.,leg["tof_ns"]+sum(prof["antenna_ns"])+jitter)
                         leg.update(delay_ns=delay,rx_ns=round(leg["tx_ns"]+delay),rx_end_ns=self.now)
                         stamp = r.clock(leg["tx_ns"]+delay)
+                        if self.cfg.get("fidelity"):
+                            leg.update(rx_ticks=stamp,jitter_ns=jitter,antenna_ns=prof["antenna_ns"])
                         self.callback(r,"rx_complete",payload=bytes.fromhex(leg["decoded_hex"]),timestamp=stamp)
                     else:
                         self.callback(r,"rx_error",status=leg["status"])

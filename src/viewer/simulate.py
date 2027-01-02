@@ -9,7 +9,7 @@ import sys
 from uuid import uuid4
 
 from PySide6.QtCore import QProcess, Qt, Signal
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QSpinBox, QFormLayout, QFrame, QHBoxLayout, QLabel,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QLineEdit, QSpinBox, QFormLayout, QFrame, QHBoxLayout, QLabel,
                                QProgressBar, QPushButton, QScrollArea, QVBoxLayout, QWidget)
 
 from controller.experiment import DEFAULT, settings
@@ -72,6 +72,13 @@ def resume_arguments(path):
     check("firmware" in cfg,"Older runs can be replayed, not resumed with different firmware")
     args.extend(["--firmware",cfg["firmware"]["host"],"--anchor-firmware",cfg["firmware"]["anchor"],
                  "--tag-firmware",cfg["firmware"]["tag"],"--baud",str(cfg["serial_port"]["baud"])])
+    if cfg.get("fidelity"):
+        f = cfg["fidelity"]
+        check(f["version"]==1 and f["cargo_material"] in ("wood","chipboard","plywood"),"Unknown fidelity profile")
+        args.extend(["--fidelity","detailed","--cargo-material",f["cargo_material"],
+                     "--brake-ticks",str(int(cfg["interactive"]["ramp_ticks"]))])
+        if f["iq_ns"]:
+            args.extend(["--iq-events",":".join(str(int(x)) for x in f["iq_ns"])])
     rt = cfg["rt_events"]
     plan = rt["frequency_plan"]
     for option,value,choices in (
@@ -177,6 +184,24 @@ class Simulation(QWidget):
         self.actuation.addItem("Observe only","observe")
         self.actuation.setToolTip("Kinematic route following. A valid high-risk signal slows the vehicle from the next control boundary.")
         fields.addRow("Vehicle control",self.actuation)
+        self.fidelity = QComboBox()
+        self.fidelity.addItem("Baseline","baseline")
+        self.fidelity.addItem("Detailed · clearance and radio diagnostics","detailed")
+        self.fidelity.setToolTip("USD part distances and endpoint Doppler. Uncalibrated board and material assumptions.")
+        fields.addRow("Physical model",self.fidelity)
+        self.cargo_material = QComboBox()
+        self.cargo_material.addItems(["wood","chipboard","plywood"])
+        self.cargo_material.setToolTip("Assumed ITU material for the payload. Separate pallet pieces retain wood.")
+        fields.addRow("Payload material",self.cargo_material)
+        self.brake_ticks = QSpinBox()
+        self.brake_ticks.setRange(1,600)
+        self.brake_ticks.setValue(30)
+        self.brake_ticks.setSuffix(" ticks at 60 Hz")
+        fields.addRow("Brake ramp",self.brake_ticks)
+        self.iq_events = QLineEdit()
+        self.iq_events.setPlaceholderText("Off · enter start:end in ns")
+        self.iq_events.setToolTip("Run-relative TX times, end excluded. Up to 100 ms. Over 10 MiB per evaluated link.")
+        fields.addRow("I/Q capture",self.iq_events)
         self.sensing = QComboBox()
         for value, key in [('Fixed and adaptive','both'),('Fixed','fixed'),('Adaptive','adaptive')]:
             self.sensing.addItem(value,key)
@@ -363,6 +388,7 @@ class Simulation(QWidget):
         layout.addLayout(bottom)
         self.sensing.currentIndexChanged.connect(self.execution_options)
         self.mode.currentIndexChanged.connect(self.change_mode)
+        self.fidelity.currentIndexChanged.connect(self.execution_options)
         self.parallel.currentIndexChanged.connect(self.execution_options)
         for box in self.programs.values():
             box.currentIndexChanged.connect(self.execution_options)
@@ -427,6 +453,11 @@ class Simulation(QWidget):
         self.fields.setRowVisible(self.mode,selectable)
         live = selectable and self.mode.currentData()=="interactive"
         self.fields.setRowVisible(self.actuation,live)
+        self.fields.setRowVisible(self.fidelity,base)
+        detailed = base and self.fidelity.currentData()=="detailed"
+        self.fields.setRowVisible(self.cargo_material,detailed)
+        self.fields.setRowVisible(self.iq_events,detailed)
+        self.fields.setRowVisible(self.brake_ticks,detailed and live)
         self.fields.setRowVisible(self.sensing,not base and not self.config.get("system"))
         self.system.setVisible(base)
         self.system.motion(live)
@@ -648,6 +679,9 @@ class Simulation(QWidget):
                 resolve(selected,self.config.get('graph'))
             elif self.input_kind!="sensors":
                 self.system.config(self.config["threshold_m"])
+            if self.config.get("schedule_id") and self.input_kind!="sensors" and self.fidelity.currentData()=="detailed":
+                from radio.fidelity import capture_span
+                capture_span(self.iq_events.text().strip() or None,self.seconds.value())
             self.root.mkdir(exist_ok=True,parents=True)
         except (ValueError,KeyError,TypeError,OSError) as exc:
             self.status.setText(str(exc))
@@ -711,6 +745,12 @@ class Simulation(QWidget):
         if self.config.get('schedule_id'):
             if not self.input_kind:
                 args.extend(['--schedule',self.config['schedule_id']])
+            if self.fidelity.currentData()=="detailed":
+                args.extend(["--fidelity","detailed","--cargo-material",self.cargo_material.currentText()])
+                if self.iq_events.text().strip():
+                    args.extend(["--iq-events",self.iq_events.text().strip()])
+                if not self.input_kind and self.mode.currentData()=="interactive":
+                    args.extend(["--brake-ticks",str(self.brake_ticks.value())])
             args.extend(["--system",self.system.config(self.config["threshold_m"])])
             for role,box in self.programs.items():
                 if box.currentData():
